@@ -1,0 +1,402 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Client;
+use App\Models\CrewMember;
+use App\Models\Job;
+use App\Models\JobCrew;
+use App\Models\JobStatusHistory;
+use App\Services\ActivityLogService;
+use App\Services\ClientImportService;
+use App\Services\FinanceService;
+use App\Services\ReportExportService;
+use App\Support\Format;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class ClientController extends Controller
+{
+    public function __construct(
+        private readonly FinanceService $financeService,
+        private readonly ActivityLogService $activityLogService,
+        private readonly ClientImportService $clientImportService,
+        private readonly ReportExportService $reportExportService
+    ) {
+    }
+
+    public function index(Request $request): View
+    {
+        $tab = (string) $request->query('tab', 'all');
+        $period = (string) $request->query('period', '2026-11');
+        $status = (string) $request->query('status', '');
+        $search = trim((string) $request->query('search', ''));
+        $bounds = Format::resolvePeriod($period);
+
+        $summary = $this->financeService->summarizePeriod($period);
+
+        $jobsQuery = Job::query()
+            ->with(['client.followups', 'payments', 'crewAssignments.crewMember', 'operationalExpenses'])
+            ->where('status', '!=', 'Dibatalkan')
+            ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
+                $q->whereBetween('job_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]);
+            })
+            ->when($tab === 'active', static fn (Builder $q) => $q->where('status', '!=', 'Selesai'))
+            ->when($tab === 'completed', static fn (Builder $q) => $q->where('status', 'Selesai'))
+            ->when($status !== '', static fn (Builder $q) => $q->where('status', $status))
+            ->when($search !== '', static function (Builder $q) use ($search): void {
+                $q->where(static function (Builder $sub) use ($search): void {
+                    $sub->where('title', 'like', "%{$search}%")
+                        ->orWhere('job_code', 'like', "%{$search}%")
+                        ->orWhere('job_type', 'like', "%{$search}%")
+                        ->orWhere('city', 'like', "%{$search}%")
+                        ->orWhereHas('client', static fn (Builder $cq) => $cq->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->orderBy('job_code');
+
+        $jobs = $jobsQuery->get();
+        $clients = Client::query()->orderBy('name')->get();
+        $crewMembers = CrewMember::query()->where('is_active', true)->orderBy('name')->get();
+
+        return view('clients.index', [
+            'jobs' => $jobs,
+            'clients' => $clients,
+            'crewMembers' => $crewMembers,
+            'summary' => $summary,
+            'tab' => $tab,
+            'period' => $bounds['period'],
+            'periodLabel' => $bounds['label'],
+            'status' => $status,
+            'search' => $search,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        if (! $request->user()->hasPermission('clients.manage') && ! $request->user()->hasPermission('jobs.manage')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'existing_client_id' => ['nullable', 'integer', 'exists:clients,id'],
+            'name' => ['required_without:existing_client_id', 'nullable', 'string', 'max:255'],
+            'whatsapp' => ['nullable', 'string', 'max:40'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string'],
+            'lead_source' => ['nullable', 'string', 'max:60'],
+            'lead_type' => ['nullable', 'string', 'max:40'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'job_type' => ['required', Rule::in(Job::TYPES)],
+            'job_date' => ['required', 'date'],
+            'start_time' => ['nullable', 'string'],
+            'end_time' => ['nullable', 'string'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'needs_detail' => ['nullable', 'string'],
+            'transaction_amount' => ['required', 'string'],
+            'status' => ['required', Rule::in(Job::STATUSES)],
+            'preparation_status' => ['nullable', Rule::in(Job::PREPARATION_STATUSES)],
+            'crew_member_ids' => ['nullable', 'array'],
+            'crew_member_ids.*' => ['integer', 'exists:crew_members,id'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        DB::transaction(function () use ($validated, $request): void {
+            if (! empty($validated['existing_client_id'])) {
+                $client = Client::query()->findOrFail($validated['existing_client_id']);
+            } else {
+                $name = trim((string) $validated['name']);
+                $client = Client::query()->whereRaw('LOWER(name) = ?', [strtolower($name)])->first();
+                if (! $client) {
+                    $clientSeq = (int) Client::withTrashed()->max('id') + 1;
+                    $client = Client::query()->create([
+                        'client_code' => 'CL-'.now()->format('ym').'-'.str_pad((string) $clientSeq, 3, '0', STR_PAD_LEFT),
+                        'name' => $name,
+                        'whatsapp' => $validated['whatsapp'] ?? null,
+                        'email' => $validated['email'] ?? null,
+                        'city' => $validated['city'] ?? null,
+                        'address' => $validated['address'] ?? null,
+                        'lead_source' => $validated['lead_source'] ?? 'Instagram',
+                        'lead_type' => $validated['lead_type'] ?? 'Inbound',
+                        'notes' => $validated['notes'] ?? null,
+                    ]);
+                }
+            }
+
+            $jobSeq = (int) Job::withTrashed()->max('id') + 1;
+            $dateCode = Carbon::parse($validated['job_date'])->format('ym');
+            $amount = Format::parseCurrency($validated['transaction_amount']);
+
+            $job = Job::query()->create([
+                'job_code' => 'VT-'.$dateCode.'-'.str_pad((string) $jobSeq, 3, '0', STR_PAD_LEFT),
+                'client_id' => $client->id,
+                'title' => filled($validated['title'] ?? null) ? $validated['title'] : $client->name,
+                'job_type' => $validated['job_type'],
+                'job_date' => $validated['job_date'],
+                'start_time' => $validated['start_time'] ?? '08:00',
+                'end_time' => $validated['end_time'] ?? '17:00',
+                'city' => $validated['city'] ?? $client->city,
+                'location' => filled($validated['location'] ?? null)
+                    ? $validated['location']
+                    : (($validated['city'] ?? $client->city) ? 'Venue '.($validated['city'] ?? $client->city) : null),
+                'needs_detail' => $validated['needs_detail'] ?? null,
+                'transaction_amount' => $amount,
+                'status' => $validated['status'],
+                'preparation_status' => $validated['preparation_status'] ?? 'Belum Disiapkan',
+                'notes' => $validated['notes'] ?? null,
+                'created_by' => $request->user()->id,
+            ]);
+
+            JobStatusHistory::query()->create([
+                'job_id' => $job->id,
+                'user_id' => $request->user()->id,
+                'from_status' => null,
+                'to_status' => $job->status,
+                'notes' => 'Pekerjaan dibuat melalui Database Klien',
+            ]);
+
+            foreach ($validated['crew_member_ids'] ?? [] as $crewId) {
+                $crew = CrewMember::query()->find($crewId);
+                if ($crew) {
+                    JobCrew::query()->create([
+                        'job_id' => $job->id,
+                        'crew_member_id' => $crew->id,
+                        'position' => $crew->default_position,
+                        'fee' => 0,
+                        'assigned_date' => $job->job_date->toDateString(),
+                        'payment_status' => 'Belum Dibayar',
+                    ]);
+                }
+            }
+
+            $this->activityLogService->log('client_job_created', 'Database Klien', "Klien & pekerjaan dibuat: {$client->name} ({$job->job_code})", $job);
+        });
+
+        return back()->with('success', 'Data klien & pekerjaan berhasil disimpan.');
+    }
+
+    public function show(Job $job): JsonResponse
+    {
+        $job->load(['client.followups.user', 'client.jobs', 'payments', 'crewAssignments.crewMember', 'operationalExpenses', 'statusHistories.user']);
+
+        return response()->json([
+            'job' => [
+                'id' => $job->id,
+                'job_code' => $job->job_code,
+                'title' => $job->title,
+                'job_type' => $job->job_type,
+                'job_date' => $job->job_date->format('Y-m-d'),
+                'job_date_label' => Format::dateId($job->job_date),
+                'status' => $job->status,
+                'preparation_status' => $job->preparation_status,
+                'cancellation_reason' => $job->cancellation_reason,
+                'city' => $job->city ?? '-',
+                'location' => $job->location ?? '-',
+                'needs_detail' => $job->needs_detail ?? '-',
+                'transaction_amount' => (int) $job->transaction_amount,
+                'total_paid' => $job->totalPaid(),
+                'remaining_balance' => $job->remainingBalance(),
+                'crew_cost' => $job->totalCrewCost(),
+                'operational_cost' => $job->totalOperationalCost(),
+                'net_profit' => $job->netProfit(),
+                'crew_summary' => $job->crewNamesSummary(),
+                'notes' => $job->notes ?? '-',
+            ],
+            'client' => [
+                'id' => $job->client->id,
+                'client_code' => $job->client->client_code,
+                'name' => $job->client->name,
+                'whatsapp' => $job->client->whatsapp,
+                'masked_whatsapp' => $job->client->maskedWhatsapp(),
+                'whatsapp_url' => $job->client->whatsappUrl(),
+                'email' => $job->client->email,
+                'city' => $job->client->city,
+                'lead_source' => $job->client->lead_source ?? '-',
+                'lead_type' => $job->client->lead_type ?? 'Inbound',
+                'notes' => $job->client->notes ?? '-',
+                'jobs_count' => $job->client->jobs->count(),
+            ],
+            'payments' => $job->payments->map(static fn ($p): array => [
+                'id' => $p->id,
+                'date' => Format::dateId($p->payment_date),
+                'stage' => $p->payment_stage ?? 'Pembayaran',
+                'method' => $p->method,
+                'amount' => (int) $p->amount,
+                'verification_status' => $p->verification_status,
+            ])->values(),
+            'crew' => $job->crewAssignments->map(static fn ($c): array => [
+                'id' => $c->id,
+                'name' => $c->crewMember?->name ?? '-',
+                'position' => $c->position,
+                'fee' => (int) $c->fee,
+                'payment_status' => $c->payment_status,
+            ])->values(),
+            'followups' => $job->client->followups->map(static fn ($f): array => [
+                'id' => $f->id,
+                'date' => Format::dateId($f->scheduled_at),
+                'pic' => $f->user?->name ?? '-',
+                'status' => $f->status,
+                'notes' => $f->notes,
+                'result' => $f->result,
+            ])->values(),
+        ]);
+    }
+
+    public function update(Request $request, Job $job): RedirectResponse
+    {
+        if (! $request->user()->hasPermission('clients.manage') && ! $request->user()->hasPermission('jobs.manage')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'whatsapp' => ['nullable', 'string', 'max:40'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'job_type' => ['required', Rule::in(Job::TYPES)],
+            'job_date' => ['required', 'date'],
+            'transaction_amount' => ['required', 'string'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'lead_source' => ['nullable', 'string', 'max:60'],
+            'needs_detail' => ['nullable', 'string'],
+            'status' => ['required', Rule::in(Job::STATUSES)],
+            'preparation_status' => ['nullable', Rule::in(Job::PREPARATION_STATUSES)],
+            'cancellation_reason' => ['required_if:status,Dibatalkan', 'nullable', 'string'],
+            'notes' => ['nullable', 'string'],
+        ], [
+            'cancellation_reason.required_if' => 'Alasan pembatalan wajib diisi ketika status pekerjaan Dibatalkan.',
+        ]);
+
+        DB::transaction(function () use ($validated, $job, $request): void {
+            $job->client->update([
+                'name' => $validated['name'],
+                'whatsapp' => $validated['whatsapp'] ?? $job->client->whatsapp,
+                'email' => $validated['email'] ?? $job->client->email,
+                'city' => $validated['city'] ?? $job->client->city,
+                'lead_source' => $validated['lead_source'] ?? $job->client->lead_source,
+            ]);
+
+            $oldStatus = $job->status;
+            $newStatus = $validated['status'];
+
+            $job->update([
+                'title' => $validated['name'],
+                'job_type' => $validated['job_type'],
+                'job_date' => $validated['job_date'],
+                'transaction_amount' => Format::parseCurrency($validated['transaction_amount']),
+                'city' => $validated['city'] ?? null,
+                'location' => $validated['location'] ?? $job->location,
+                'needs_detail' => $validated['needs_detail'] ?? null,
+                'status' => $newStatus,
+                'preparation_status' => $validated['preparation_status'] ?? $job->preparation_status,
+                'cancellation_reason' => $newStatus === 'Dibatalkan' ? $validated['cancellation_reason'] : null,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            if ($oldStatus !== $newStatus) {
+                JobStatusHistory::query()->create([
+                    'job_id' => $job->id,
+                    'user_id' => $request->user()->id,
+                    'from_status' => $oldStatus,
+                    'to_status' => $newStatus,
+                    'notes' => $validated['cancellation_reason'] ?? 'Perubahan status pekerjaan',
+                ]);
+            }
+
+            $this->activityLogService->log('client_job_updated', 'Database Klien', "Data klien/pekerjaan diperbarui: {$job->client->name} ({$job->job_code})", $job);
+        });
+
+        return back()->with('success', 'Data klien & pekerjaan berhasil diperbarui.');
+    }
+
+    public function destroy(Request $request, Job $job): RedirectResponse
+    {
+        if (! $request->user()->isAdmin()) {
+            abort(403, 'Hanya Admin yang dapat menghapus data pekerjaan klien.');
+        }
+
+        $label = $job->client?->name.' ('.$job->job_code.')';
+        $job->delete();
+
+        $this->activityLogService->log('client_job_deleted', 'Database Klien', "Pekerjaan dihapus: {$label}", $job);
+
+        return back()->with('success', 'Data pekerjaan klien berhasil dihapus.');
+    }
+
+    public function downloadTemplate(): StreamedResponse
+    {
+        return $this->clientImportService->downloadTemplate();
+    }
+
+    public function previewImport(Request $request): JsonResponse
+    {
+        if (! $request->user()->hasPermission('clients.manage')) {
+            abort(403);
+        }
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120'],
+        ]);
+
+        $preview = $this->clientImportService->parseAndValidate($request->file('file'));
+        $request->session()->put('client_import_preview', $preview['rows']);
+
+        return response()->json($preview);
+    }
+
+    public function confirmImport(Request $request): JsonResponse|RedirectResponse
+    {
+        if (! $request->user()->hasPermission('clients.manage')) {
+            abort(403);
+        }
+
+        $rows = $request->session()->get('client_import_preview', []);
+        if (empty($rows)) {
+            return response()->json(['message' => 'Tidak ada data preview untuk diimpor.'], 422);
+        }
+
+        // Reject if any invalid row exists unless user explicitly confirms partial valid-only import
+        $hasErrors = collect($rows)->contains(static fn (array $r): bool => ! ($r['valid'] ?? false));
+        if ($hasErrors && ! $request->boolean('skip_invalid')) {
+            return response()->json(['message' => 'Masih terdapat baris tidak valid. Perbaiki file atau centang lewati baris gagal.'], 422);
+        }
+
+        $count = $this->clientImportService->commitImport($rows);
+        $request->session()->forget('client_import_preview');
+
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'ok', 'imported' => $count]);
+        }
+
+        return back()->with('success', "{$count} data klien & pekerjaan berhasil diimpor.");
+    }
+
+    public function exportExcel(Request $request): StreamedResponse
+    {
+        $dataset = $this->reportExportService->buildReportDataset('clients', [
+            'period' => $request->query('period', '2026-11'),
+            'status' => $request->query('status'),
+        ]);
+
+        return $this->reportExportService->downloadExcel($dataset, 'database-klien-vodatrip.xlsx');
+    }
+
+    public function exportPdf(Request $request): Response
+    {
+        $dataset = $this->reportExportService->buildReportDataset('clients', [
+            'period' => $request->query('period', '2026-11'),
+            'status' => $request->query('status'),
+        ]);
+
+        return $this->reportExportService->downloadPdf($dataset, 'database-klien-vodatrip.pdf');
+    }
+}

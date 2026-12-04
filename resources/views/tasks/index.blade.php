@@ -205,18 +205,21 @@
                                         </div>
                                     </td>
                                     <td class="py-3.5 pl-3 text-right whitespace-nowrap">
+                                        @php
+                                            $editTaskData = [
+                                                'id' => $task->id,
+                                                'title' => $task->title,
+                                                'description' => $task->description ?? '',
+                                                'pic_ids' => $task->assignees->pluck('id')->values()->all(),
+                                                'priority' => $task->priority,
+                                                'status' => $task->status,
+                                                'progress_percent' => $task->progress_percent,
+                                                'due_date' => $task->due_date?->format('Y-m-d') ?? '',
+                                                'notes' => $task->notes ?? '',
+                                            ];
+                                        @endphp
                                         <button type="button"
-                                                @click='openEdit(@json([
-                                                    "id" => $task->id,
-                                                    "title" => $task->title,
-                                                    "description" => $task->description ?? "",
-                                                    "pic_ids" => $task->assignees->pluck("id")->values()->all(),
-                                                    "priority" => $task->priority,
-                                                    "status" => $task->status,
-                                                    "progress_percent" => $task->progress_percent,
-                                                    "due_date" => $task->due_date?->format("Y-m-d") ?? "",
-                                                    "notes" => $task->notes ?? "",
-                                                ]))'
+                                                @click="openEdit(@js($editTaskData))"
                                                 class="text-xs font-semibold text-[#28596B] hover:text-[#12334F] mr-2 cursor-pointer">
                                             Edit
                                         </button>

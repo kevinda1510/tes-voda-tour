@@ -107,7 +107,7 @@
             </div>
         </div>
 
-        <nav class="flex-1 overflow-y-auto px-3 pb-4 space-y-4 text-[13px]">
+        <nav class="sidebar-nav-scrollbar flex-1 overflow-y-auto overscroll-contain px-3 pb-4 space-y-3 text-[13px]">
             @include('layouts.partials.nav-links', ['mobile' => false])
         </nav>
 

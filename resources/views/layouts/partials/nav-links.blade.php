@@ -21,7 +21,7 @@
 
 <div>
     @unless($mobile)
-        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Overview</div>
+        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Ringkasan</div>
     @endunless
     <a href="{{ route('dashboard') }}" class="{{ $linkClass('dashboard') }}" title="Dashboard">
         @unless($mobile)
@@ -35,7 +35,7 @@
 
 <div class="space-y-0.5">
     @unless($mobile)
-        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Work Management</div>
+        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Operasional</div>
     @endunless
     <a href="{{ route('tasks.index') }}" class="{{ $linkClass('tasks.*') }}" title="Tugas Harian">
         @unless($mobile)
@@ -74,7 +74,7 @@
 @if($canClient)
 <div class="space-y-0.5">
     @unless($mobile)
-        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Client Management</div>
+        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Pengelolaan Klien</div>
     @endunless
     <a href="{{ route('clients.index') }}" class="{{ $linkClass('clients.*') }}" title="Database Klien">
         @unless($mobile)
@@ -106,7 +106,7 @@
 @if($canFinance)
 <div class="space-y-0.5">
     @unless($mobile)
-        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Finance Management</div>
+        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Keuangan</div>
     @endunless
     <a href="{{ route('finance.index') }}" class="{{ $linkClass('finance.*') }}" title="Keuangan">
         @unless($mobile)
@@ -154,7 +154,7 @@
 @if($canTeam || $canReports || $canSettings)
 <div class="space-y-0.5">
     @unless($mobile)
-        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Management</div>
+        <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Administrasi</div>
     @endunless
     @if($canTeam)
         <a href="{{ route('team.index') }}" class="{{ $linkClass('team.*') }}" title="Manajemen Tim">

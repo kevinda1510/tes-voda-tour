@@ -20,13 +20,13 @@ class EnsureActiveUser
 
             if ($request->expectsJson()) {
                 return response()->json([
-                    'message' => 'Akun Anda telah dinonaktifkan. Hubungi Administrator.',
+                    'message' => 'Akun Anda telah dinonaktifkan. Hubungi Owner.',
                 ], 403);
             }
 
             return redirect()
                 ->route('login')
-                ->withErrors(['email' => 'Akun Anda telah dinonaktifkan. Hubungi Administrator.']);
+                ->withErrors(['email' => 'Akun Anda telah dinonaktifkan. Hubungi Owner.']);
         }
 
         return $next($request);

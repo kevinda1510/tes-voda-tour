@@ -14,9 +14,7 @@ use Illuminate\View\View;
 
 class TeamController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function index(Request $request): View
     {
@@ -51,7 +49,7 @@ class TeamController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if (! $request->user()->isAdmin()) {
-            abort(403, 'Hanya Admin yang dapat menambah anggota tim.');
+            abort(403, 'Hanya Owner yang dapat menambah anggota tim.');
         }
 
         $validated = $request->validate([
@@ -92,7 +90,7 @@ class TeamController extends Controller
     public function update(Request $request, User $user): RedirectResponse
     {
         if (! $request->user()->isAdmin()) {
-            abort(403, 'Hanya Admin yang dapat mengubah data anggota.');
+            abort(403, 'Hanya Owner yang dapat mengubah data anggota.');
         }
 
         $validated = $request->validate([
@@ -136,7 +134,7 @@ class TeamController extends Controller
         }
 
         if ($role->slug === 'admin') {
-            return back()->withErrors(['role' => 'Hak akses Administrator selalu penuh dan tidak dapat dibatasi.']);
+            return back()->withErrors(['role' => 'Hak akses Owner selalu penuh dan tidak dapat dibatasi.']);
         }
 
         $keys = [

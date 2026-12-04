@@ -11,9 +11,7 @@ use Illuminate\View\View;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function showLogin(): View|RedirectResponse
     {
@@ -39,7 +37,7 @@ class AuthController extends Controller
         if ($user && ! $user->is_active) {
             return back()
                 ->withInput($request->only('email', 'remember'))
-                ->withErrors(['email' => 'Akun Anda telah dinonaktifkan. Hubungi Administrator.']);
+                ->withErrors(['email' => 'Akun Anda telah dinonaktifkan. Hubungi Owner.']);
         }
 
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {

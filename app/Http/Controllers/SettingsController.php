@@ -13,9 +13,7 @@ use Illuminate\View\View;
 
 class SettingsController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function index(Request $request): View
     {
@@ -38,7 +36,7 @@ class SettingsController extends Controller
     public function updateProfile(Request $request): RedirectResponse
     {
         if (! $request->user()->isAdmin()) {
-            abort(403, 'Hanya Admin yang dapat mengubah pengaturan perusahaan.');
+            abort(403, 'Hanya Owner yang dapat mengubah pengaturan perusahaan.');
         }
 
         $validated = $request->validate([

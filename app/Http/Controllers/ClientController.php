@@ -30,8 +30,7 @@ class ClientController extends Controller
         private readonly ActivityLogService $activityLogService,
         private readonly ClientImportService $clientImportService,
         private readonly ReportExportService $reportExportService
-    ) {
-    }
+    ) {}
 
     public function index(Request $request): View
     {
@@ -321,7 +320,7 @@ class ClientController extends Controller
     public function destroy(Request $request, Job $job): RedirectResponse
     {
         if (! $request->user()->isAdmin()) {
-            abort(403, 'Hanya Admin yang dapat menghapus data pekerjaan klien.');
+            abort(403, 'Hanya Owner yang dapat menghapus data pekerjaan klien.');
         }
 
         $label = $job->client?->name.' ('.$job->job_code.')';

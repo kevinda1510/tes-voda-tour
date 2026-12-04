@@ -20,8 +20,7 @@ class PaymentController extends Controller
     public function __construct(
         private readonly FinanceService $financeService,
         private readonly ActivityLogService $activityLogService
-    ) {
-    }
+    ) {}
 
     public function receivables(Request $request): View
     {
@@ -72,7 +71,7 @@ class PaymentController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if (! $request->user()->hasPermission('finance.manage')) {
-            abort(403, 'Hanya Admin yang dapat mencatat pembayaran.');
+            abort(403, 'Hanya Owner yang dapat mencatat pembayaran.');
         }
 
         $validated = $request->validate([
@@ -143,7 +142,7 @@ class PaymentController extends Controller
     public function update(Request $request, Payment $payment): RedirectResponse
     {
         if (! $request->user()->hasPermission('finance.manage')) {
-            abort(403, 'Hanya Admin yang dapat mengoreksi pembayaran.');
+            abort(403, 'Hanya Owner yang dapat mengoreksi pembayaran.');
         }
 
         $validated = $request->validate([

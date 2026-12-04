@@ -10,13 +10,10 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use View;
 
 class ChecklistController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function index(Request $request): \Illuminate\View\View
     {
@@ -124,7 +121,7 @@ class ChecklistController extends Controller
     public function storeRoutine(Request $request): RedirectResponse
     {
         if (! $request->user()->hasPermission('checklists.manage')) {
-            abort(403, 'Hanya Admin atau Manager yang dapat menambah tugas rutin.');
+            abort(403, 'Hanya Owner yang dapat menambah tugas rutin.');
         }
 
         $validated = $request->validate([
@@ -215,7 +212,7 @@ class ChecklistController extends Controller
     public function destroyRoutine(Request $request, RoutineTask $routine): RedirectResponse
     {
         if (! $request->user()->hasPermission('checklists.manage')) {
-            abort(403, 'Hanya Admin atau Manager yang dapat menghapus rutinitas.');
+            abort(403, 'Hanya Owner yang dapat menghapus rutinitas.');
         }
 
         $name = $routine->name;

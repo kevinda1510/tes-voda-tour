@@ -15,9 +15,7 @@ use Illuminate\View\View;
 
 class TaskController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function index(Request $request): View
     {
@@ -108,7 +106,7 @@ class TaskController extends Controller
     {
         $user = $request->user();
         if (! $user->hasPermission('tasks.manage')) {
-            abort(403, 'Hanya Admin atau Manager yang dapat membuat tugas.');
+            abort(403, 'Hanya Owner yang dapat membuat tugas.');
         }
 
         $validated = $request->validate([
@@ -295,7 +293,7 @@ class TaskController extends Controller
     public function destroy(Request $request, Task $task): RedirectResponse
     {
         if (! $request->user()->hasPermission('tasks.manage')) {
-            abort(403, 'Hanya Admin atau Manager yang dapat menghapus tugas.');
+            abort(403, 'Hanya Owner yang dapat menghapus tugas.');
         }
 
         $title = $task->title;

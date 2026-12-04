@@ -16,9 +16,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class OperationalExpenseController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function index(Request $request): View
     {
@@ -74,7 +72,7 @@ class OperationalExpenseController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if (! $request->user()->hasPermission('finance.manage')) {
-            abort(403, 'Hanya Admin yang dapat mencatat biaya operasional.');
+            abort(403, 'Hanya Owner yang dapat mencatat biaya operasional.');
         }
 
         $validated = $request->validate([

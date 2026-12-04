@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Client;
 use App\Models\CrewMember;
 use App\Models\Job;
 use App\Models\JobCrew;
@@ -20,8 +21,7 @@ class FinanceController extends Controller
     public function __construct(
         private readonly FinanceService $financeService,
         private readonly ActivityLogService $activityLogService
-    ) {
-    }
+    ) {}
 
     public function index(Request $request): View
     {
@@ -51,7 +51,7 @@ class FinanceController extends Controller
     public function storeTransaction(Request $request): RedirectResponse
     {
         if (! $request->user()->hasPermission('finance.manage')) {
-            abort(403, 'Hanya Admin yang dapat mencatat transaksi keuangan.');
+            abort(403, 'Hanya Owner yang dapat mencatat transaksi keuangan.');
         }
 
         $validated = $request->validate([
@@ -172,7 +172,7 @@ class FinanceController extends Controller
             ->values();
 
         $monthlyTrend = $this->financeService->getMonthlyTrend($period, 6);
-        $clients = \App\Models\Client::query()->orderBy('name')->get();
+        $clients = Client::query()->orderBy('name')->get();
 
         return view('finance.profit-tracker', [
             'period' => $bounds['period'],

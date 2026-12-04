@@ -32,7 +32,7 @@ class VodaTripSeeder extends Seeder
         $adminRole = Role::query()->updateOrCreate(
             ['slug' => 'admin'],
             [
-                'name' => 'Administrator',
+                'name' => 'Owner',
                 'description' => 'Akses penuh ke seluruh modul, keuangan, tim, dan pengaturan.',
                 'permissions' => [
                     'tasks.manage' => true,
@@ -51,32 +51,10 @@ class VodaTripSeeder extends Seeder
             ]
         );
 
-        $managerRole = Role::query()->updateOrCreate(
-            ['slug' => 'manager'],
-            [
-                'name' => 'Manager',
-                'description' => 'Mengelola pekerjaan, klien, leads, jadwal, tim, dan melihat laporan keuangan.',
-                'permissions' => [
-                    'tasks.manage' => true,
-                    'tasks.update_own' => true,
-                    'checklists.manage' => true,
-                    'reports.view_all' => true,
-                    'jobs.manage' => true,
-                    'clients.manage' => true,
-                    'leads.manage' => true,
-                    'finance.view' => true,
-                    'finance.manage' => false,
-                    'team.manage' => false,
-                    'exports.all' => true,
-                    'settings.manage' => false,
-                ],
-            ]
-        );
-
         $staffRole = Role::query()->updateOrCreate(
             ['slug' => 'staff'],
             [
-                'name' => 'Staff',
+                'name' => 'Karyawan',
                 'description' => 'Fokus pada tugas yang ditugaskan, checklist harian, laporan harian, dan jadwal kru.',
                 'permissions' => [
                     'tasks.manage' => false,
@@ -101,7 +79,7 @@ class VodaTripSeeder extends Seeder
         $fadly = User::query()->updateOrCreate(
             ['email' => 'fadly@vodatrip.id'],
             [
-                'role_id' => $adminRole->id,
+                'role_id' => $staffRole->id,
                 'name' => 'Fadly',
                 'job_title' => 'Operations & Finance',
                 'phone' => '081210001001',
@@ -113,7 +91,7 @@ class VodaTripSeeder extends Seeder
         $adinda = User::query()->updateOrCreate(
             ['email' => 'adinda@vodatrip.id'],
             [
-                'role_id' => $managerRole->id,
+                'role_id' => $staffRole->id,
                 'name' => 'Adinda',
                 'job_title' => 'Marketing & Client Relations',
                 'phone' => '081210001002',
@@ -133,6 +111,23 @@ class VodaTripSeeder extends Seeder
                 'password' => $password,
             ]
         );
+
+        $ono = User::query()->updateOrCreate(
+            ['email' => 'ono@vodatrip.co'],
+            [
+                'role_id' => $adminRole->id,
+                'name' => 'Ono',
+                'job_title' => 'Owner',
+                'is_active' => true,
+                'password' => $password,
+            ]
+        );
+
+        $managerRole = Role::query()->where('slug', 'manager')->first();
+        if ($managerRole !== null) {
+            User::query()->where('role_id', $managerRole->id)->update(['role_id' => $staffRole->id]);
+            $managerRole->delete();
+        }
 
         // 3. Crew Members
         $crewFadly = CrewMember::query()->updateOrCreate(

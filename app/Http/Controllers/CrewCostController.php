@@ -19,9 +19,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CrewCostController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function index(Request $request): View
     {
@@ -79,7 +77,7 @@ class CrewCostController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if (! $request->user()->hasPermission('finance.manage')) {
-            abort(403, 'Hanya Admin yang dapat menambah biaya kru.');
+            abort(403, 'Hanya Owner yang dapat menambah biaya kru.');
         }
 
         $validated = $request->validate([
@@ -136,7 +134,7 @@ class CrewCostController extends Controller
     public function pay(Request $request, JobCrew $jobCrew): RedirectResponse
     {
         if (! $request->user()->hasPermission('finance.manage')) {
-            abort(403, 'Hanya Admin yang dapat memproses pembayaran kru.');
+            abort(403, 'Hanya Owner yang dapat memproses pembayaran kru.');
         }
 
         if ($jobCrew->payment_status === 'Lunas') {

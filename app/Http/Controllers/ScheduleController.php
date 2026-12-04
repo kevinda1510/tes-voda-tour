@@ -19,9 +19,7 @@ use Illuminate\View\View;
 
 class ScheduleController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function index(Request $request): View
     {
@@ -135,7 +133,7 @@ class ScheduleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if (! $request->user()->hasPermission('jobs.manage')) {
-            abort(403, 'Hanya Admin atau Manager yang dapat menjadwalkan pekerjaan.');
+            abort(403, 'Hanya Owner yang dapat menjadwalkan pekerjaan.');
         }
 
         $validated = $request->validate([

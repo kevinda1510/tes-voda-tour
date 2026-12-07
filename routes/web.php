@@ -30,10 +30,11 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
 
     // Work Management
     Route::get('/tugas-harian', [TaskController::class, 'index'])->name('tasks.index');
-    Route::post('/tugas-harian', [TaskController::class, 'store'])->name('tasks.store')->middleware('role:tasks.manage');
-    Route::put('/tugas-harian/{task}', [TaskController::class, 'update'])->name('tasks.update');
+    Route::post('/tugas-harian', [TaskController::class, 'store'])->name('tasks.store')->middleware('role:admin');
+    Route::post('/tugas-harian/{task}/accept', [TaskController::class, 'accept'])->name('tasks.accept');
+    Route::put('/tugas-harian/{task}', [TaskController::class, 'update'])->name('tasks.update')->middleware('role:admin');
     Route::patch('/tugas-harian/{task}/status', [TaskController::class, 'updateStatus'])->name('tasks.status');
-    Route::delete('/tugas-harian/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy')->middleware('role:tasks.manage');
+    Route::delete('/tugas-harian/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy')->middleware('role:admin');
 
     Route::get('/checklist-harian', [ChecklistController::class, 'index'])->name('checklists.index');
     Route::post('/checklist-harian/toggle', [ChecklistController::class, 'toggle'])->name('checklists.toggle');

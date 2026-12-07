@@ -20,10 +20,9 @@ class Task extends Model
     ];
 
     public const STATUSES = [
-        'Belum Dikerjakan',
-        'Sedang Dikerjakan',
+        'Belum Diproses',
+        'Sedang Diproses',
         'Selesai',
-        'Ditunda',
     ];
 
     protected $fillable = [
@@ -36,6 +35,7 @@ class Task extends Model
         'progress_percent',
         'due_date',
         'completed_at',
+        'accepted_at',
         'notes',
         'is_archived',
         'created_by',
@@ -49,6 +49,7 @@ class Task extends Model
         return [
             'due_date' => 'date',
             'completed_at' => 'datetime',
+            'accepted_at' => 'datetime',
             'progress_percent' => 'integer',
             'is_archived' => 'boolean',
         ];

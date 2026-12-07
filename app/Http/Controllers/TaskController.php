@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Job;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ActivityLogService;
@@ -11,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TaskController extends Controller
@@ -37,7 +37,7 @@ class TaskController extends Controller
         $allForStats = (clone $baseQuery)->where('is_archived', false)->get();
         $stats = [
             'total' => $allForStats->count(),
-            'in_progress' => $allForStats->where('status', 'Sedang Dikerjakan')->count(),
+            'in_progress' => $allForStats->where('status', 'Sedang Diproses')->count(),
             'done' => $allForStats->where('status', 'Selesai')->count(),
             'done_rate' => $allForStats->count() > 0 ? (int) round(($allForStats->where('status', 'Selesai')->count() / $allForStats->count()) * 100) : 0,
             'overdue' => $allForStats->filter(static fn (Task $t): bool => $t->isOverdue())->count(),
@@ -73,17 +73,16 @@ class TaskController extends Controller
             $query->whereDate('due_date', $dueDate);
         }
 
-        $tasks = $query->orderByRaw("CASE status WHEN 'Sedang Dikerjakan' THEN 1 WHEN 'Belum Dikerjakan' THEN 2 WHEN 'Ditunda' THEN 3 ELSE 4 END")
+        $tasks = $query->orderByRaw("CASE status WHEN 'Belum Diproses' THEN 1 WHEN 'Sedang Diproses' THEN 2 ELSE 3 END")
             ->orderBy('due_date')
             ->get();
 
         $teamMembers = User::query()
             ->with(['assignedTasks' => static fn ($q) => $q->where('is_archived', false)])
             ->where('is_active', true)
+            ->whereHas('role', static fn ($query) => $query->where('slug', 'staff'))
             ->orderBy('name')
             ->get();
-
-        $jobs = Job::query()->with('client')->where('status', '!=', 'Dibatalkan')->orderByDesc('job_date')->get();
 
         return view('tasks.index', [
             'tasks' => $tasks,
@@ -91,7 +90,6 @@ class TaskController extends Controller
             'tab' => $tab,
             'viewMode' => $viewMode,
             'teamMembers' => $teamMembers,
-            'jobs' => $jobs,
             'filters' => [
                 'search' => $search,
                 'pic_id' => $picId,
@@ -105,143 +103,144 @@ class TaskController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        if (! $user->hasPermission('tasks.manage')) {
+        if (! $user->isAdmin()) {
             abort(403, 'Hanya Owner yang dapat membuat tugas.');
         }
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'pic_ids' => ['required', 'array', 'min:1'],
-            'pic_ids.*' => ['integer', 'exists:users,id'],
-            'job_id' => ['nullable', 'integer', 'exists:jobs,id'],
-            'priority' => ['required', Rule::in(Task::PRIORITIES)],
-            'status' => ['required', Rule::in(Task::STATUSES)],
-            'progress_percent' => ['required', 'integer', 'min:0', 'max:100'],
+            'pic_id' => ['required', 'integer', 'exists:users,id'],
             'due_date' => ['nullable', 'date'],
-            'notes' => ['nullable', 'string'],
         ]);
+        $assignee = $this->activeStaff((int) $validated['pic_id']);
 
-        DB::transaction(function () use ($validated, $user): void {
+        DB::transaction(function () use ($validated, $user, $assignee): void {
             $nextSeq = (int) Task::withTrashed()->max('id') + 1;
-            $status = $validated['status'];
-            $progress = $status === 'Selesai' ? 100 : (int) $validated['progress_percent'];
 
             $task = Task::query()->create([
                 'task_code' => 'TSK-'.str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT),
-                'job_id' => $validated['job_id'] ?? null,
+                'job_id' => null,
                 'title' => $validated['title'],
-                'description' => $validated['description'] ?? null,
-                'priority' => $validated['priority'],
-                'status' => $status,
-                'progress_percent' => $progress,
+                'description' => null,
+                'priority' => 'Sedang',
+                'status' => 'Belum Diproses',
+                'progress_percent' => 0,
                 'due_date' => $validated['due_date'] ?? null,
-                'completed_at' => $status === 'Selesai' ? now() : null,
-                'notes' => $validated['notes'] ?? null,
+                'completed_at' => null,
+                'accepted_at' => null,
+                'notes' => null,
                 'created_by' => $user->id,
             ]);
 
-            $sync = [];
-            foreach ($validated['pic_ids'] as $idx => $picId) {
-                $sync[(int) $picId] = ['is_primary' => $idx === 0];
-            }
-            $task->assignees()->sync($sync);
+            $task->assignees()->sync([
+                $assignee->id => ['is_primary' => true],
+            ]);
 
             $this->activityLogService->log(
                 'task_created',
-                'Tugas Harian',
-                "Tugas baru dibuat: {$task->title}",
+                'Tugas Request',
+                "Request tugas dikirim ke {$assignee->name}: {$task->title}",
                 $task
             );
         });
 
-        return back()->with('success', 'Tugas harian berhasil ditambahkan.');
+        return back()->with('success', 'Tugas request berhasil dikirim ke karyawan.');
+    }
+
+    public function accept(Request $request, Task $task): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $isAssigned = $task->assignees()->where('users.id', $user->id)->exists();
+
+        if (! $user->isStaff() || ! $isAssigned || $task->is_archived) {
+            abort(403, 'Hanya karyawan yang ditugaskan yang dapat menerima request ini.');
+        }
+
+        if ($task->accepted_at !== null) {
+            return back()->with('info', 'Tugas request ini sudah diterima.');
+        }
+
+        $acceptedAt = now();
+        $updated = Task::query()
+            ->whereKey($task->getKey())
+            ->whereNull('accepted_at')
+            ->update([
+                'accepted_at' => $acceptedAt,
+                'updated_at' => $acceptedAt,
+            ]);
+
+        if ($updated === 0) {
+            return back()->with('info', 'Tugas request ini sudah diterima.');
+        }
+
+        $this->activityLogService->log(
+            'task_accepted',
+            'Tugas Request',
+            "{$user->name} menerima tugas: {$task->title}",
+            $task
+        );
+
+        return back()->with('success', 'Tugas request berhasil diterima.');
     }
 
     public function update(Request $request, Task $task): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $isAssigned = $task->assignees()->where('users.id', $user->id)->exists();
 
-        if (! $user->hasPermission('tasks.manage') && ! $isAssigned) {
-            abort(403, 'Anda tidak berhak mengubah tugas ini.');
+        if (! $user->isAdmin()) {
+            abort(403, 'Hanya Owner yang dapat mengubah detail tugas.');
         }
 
-        if ($user->hasPermission('tasks.manage')) {
-            $validated = $request->validate([
-                'title' => ['required', 'string', 'max:255'],
-                'description' => ['nullable', 'string'],
-                'pic_ids' => ['required', 'array', 'min:1'],
-                'pic_ids.*' => ['integer', 'exists:users,id'],
-                'priority' => ['required', Rule::in(Task::PRIORITIES)],
-                'status' => ['required', Rule::in(Task::STATUSES)],
-                'progress_percent' => ['required', 'integer', 'min:0', 'max:100'],
-                'due_date' => ['nullable', 'date'],
-                'notes' => ['nullable', 'string'],
-                'is_archived' => ['nullable', 'boolean'],
-            ]);
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'pic_id' => ['required', 'integer', 'exists:users,id'],
+            'priority' => ['required', Rule::in(Task::PRIORITIES)],
+            'due_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string'],
+        ]);
+        $assignee = $this->activeStaff((int) $validated['pic_id']);
+        $currentAssignees = $task->assignees;
+        $currentPrimaryId = $currentAssignees->firstWhere('pivot.is_primary', true)?->id
+            ?? $currentAssignees->first()?->id;
+        $assigneeChanged = (int) $currentPrimaryId !== $assignee->id;
+        $oldStatus = $task->status;
 
-            $oldStatus = $task->status;
-            $newStatus = $validated['status'];
-            $progress = $newStatus === 'Selesai' ? 100 : (int) $validated['progress_percent'];
-
+        DB::transaction(function () use ($task, $validated, $assignee, $assigneeChanged, $oldStatus, $currentPrimaryId): void {
             $task->update([
                 'title' => $validated['title'],
                 'description' => $validated['description'] ?? null,
                 'priority' => $validated['priority'],
-                'status' => $newStatus,
-                'progress_percent' => $progress,
                 'due_date' => $validated['due_date'] ?? null,
-                'completed_at' => $newStatus === 'Selesai' ? ($task->completed_at ?? now()) : null,
                 'notes' => $validated['notes'] ?? null,
-                'is_archived' => (bool) ($validated['is_archived'] ?? $task->is_archived),
             ]);
 
-            $sync = [];
-            foreach ($validated['pic_ids'] as $idx => $picId) {
-                $sync[(int) $picId] = ['is_primary' => $idx === 0];
+            if ($assigneeChanged) {
+                $task->update([
+                    'status' => 'Belum Diproses',
+                    'progress_percent' => 0,
+                    'completed_at' => null,
+                    'accepted_at' => null,
+                ]);
             }
-            $task->assignees()->sync($sync);
+
+            $task->assignees()->sync([
+                $assignee->id => ['is_primary' => true],
+            ]);
 
             $this->activityLogService->log(
                 'task_updated',
-                'Tugas Harian',
-                "Tugas diperbarui: {$task->title} ({$oldStatus} → {$newStatus})",
+                'Tugas Request',
+                "Detail tugas diperbarui: {$task->title}",
                 $task,
-                ['status' => $oldStatus],
-                ['status' => $newStatus]
+                ['status' => $oldStatus, 'pic_id' => $currentPrimaryId],
+                ['status' => $task->status, 'pic_id' => $assignee->id]
             );
-        } else {
-            // Staff may only update status, progress, and notes on assigned tasks
-            $validated = $request->validate([
-                'status' => ['required', Rule::in(Task::STATUSES)],
-                'progress_percent' => ['required', 'integer', 'min:0', 'max:100'],
-                'notes' => ['nullable', 'string'],
-            ]);
+        });
 
-            $oldStatus = $task->status;
-            $newStatus = $validated['status'];
-            $progress = $newStatus === 'Selesai' ? 100 : (int) $validated['progress_percent'];
-
-            $task->update([
-                'status' => $newStatus,
-                'progress_percent' => $progress,
-                'completed_at' => $newStatus === 'Selesai' ? ($task->completed_at ?? now()) : null,
-                'notes' => $validated['notes'] ?? $task->notes,
-            ]);
-
-            $this->activityLogService->log(
-                'task_status_updated',
-                'Tugas Harian',
-                "{$user->name} memperbarui status tugas {$task->title}: {$oldStatus} → {$newStatus}",
-                $task,
-                ['status' => $oldStatus],
-                ['status' => $newStatus]
-            );
-        }
-
-        return back()->with('success', 'Tugas berhasil diperbarui.');
+        return back()->with('success', 'Detail tugas request berhasil diperbarui.');
     }
 
     public function updateStatus(Request $request, Task $task): JsonResponse|RedirectResponse
@@ -250,20 +249,21 @@ class TaskController extends Controller
         $user = $request->user();
         $isAssigned = $task->assignees()->where('users.id', $user->id)->exists();
 
-        if (! $user->hasPermission('tasks.manage') && ! $isAssigned) {
+        if (! $user->isStaff() || ! $isAssigned || $task->accepted_at === null || $task->is_archived) {
             abort(403, 'Anda tidak berhak mengubah status tugas ini.');
         }
 
         $validated = $request->validate([
             'status' => ['required', Rule::in(Task::STATUSES)],
-            'progress_percent' => ['nullable', 'integer', 'min:0', 'max:100'],
         ]);
 
         $oldStatus = $task->status;
         $newStatus = $validated['status'];
-        $progress = $newStatus === 'Selesai'
-            ? 100
-            : ($validated['progress_percent'] ?? ($newStatus === 'Belum Dikerjakan' ? 0 : max(25, $task->progress_percent)));
+        $progress = match ($newStatus) {
+            'Belum Diproses' => 0,
+            'Selesai' => 100,
+            default => max(25, $task->progress_percent),
+        };
 
         $task->update([
             'status' => $newStatus,
@@ -273,7 +273,7 @@ class TaskController extends Controller
 
         $this->activityLogService->log(
             'task_status_updated',
-            'Tugas Harian',
+            'Tugas Request',
             "Status tugas {$task->title} berubah: {$oldStatus} → {$newStatus}",
             $task,
             ['status' => $oldStatus],
@@ -292,7 +292,7 @@ class TaskController extends Controller
 
     public function destroy(Request $request, Task $task): RedirectResponse
     {
-        if (! $request->user()->hasPermission('tasks.manage')) {
+        if (! $request->user()->isAdmin()) {
             abort(403, 'Hanya Owner yang dapat menghapus tugas.');
         }
 
@@ -301,11 +301,28 @@ class TaskController extends Controller
 
         $this->activityLogService->log(
             'task_deleted',
-            'Tugas Harian',
+            'Tugas Request',
             "Tugas dihapus: {$title}",
             $task
         );
 
         return back()->with('success', 'Tugas berhasil dihapus.');
+    }
+
+    private function activeStaff(int $userId): User
+    {
+        $assignee = User::query()
+            ->with('role')
+            ->whereKey($userId)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $assignee || ! $assignee->isStaff()) {
+            throw ValidationException::withMessages([
+                'pic_id' => 'Pilih karyawan aktif sebagai penerima tugas.',
+            ]);
+        }
+
+        return $assignee;
     }
 }

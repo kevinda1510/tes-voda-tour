@@ -18,9 +18,7 @@ use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __construct(private readonly FinanceService $financeService)
-    {
-    }
+    public function __construct(private readonly FinanceService $financeService) {}
 
     public function index(Request $request): View
     {
@@ -191,7 +189,7 @@ class DashboardController extends Controller
 
         foreach ($tasksQuery->limit(5)->get() as $task) {
             $results[] = [
-                'type' => 'Tugas Harian',
+                'type' => 'Tugas Request',
                 'title' => $task->title,
                 'subtitle' => $task->status.' · Progress '.$task->progress_percent.'%',
                 'url' => route('tasks.index', ['search' => $task->title]),

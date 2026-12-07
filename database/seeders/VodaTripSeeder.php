@@ -649,14 +649,14 @@ class VodaTripSeeder extends Seeder
 
         // 8. Daily Tasks (Page 2)
         $tasksData = [
-            ['code' => 'TSK-001', 'title' => 'Finalisasi video Cakrawala', 'desc' => 'Revisi color grading dan kirim preview', 'pic' => $dalfa, 'due' => '2026-12-01', 'prio' => 'Tinggi', 'status' => 'Sedang Dikerjakan', 'prog' => 75],
-            ['code' => 'TSK-002', 'title' => 'Koordinasi gathering Bandung', 'desc' => 'Konfirmasi rundown dan kebutuhan venue', 'pic' => $fadly, 'due' => '2026-12-04', 'prio' => 'Tinggi', 'status' => 'Sedang Dikerjakan', 'prog' => 80],
-            ['code' => 'TSK-003', 'title' => 'Buat artikel wisata Ciwidey', 'desc' => 'Optimasi konten untuk website Voda Trip', 'pic' => $adinda, 'due' => '2026-12-04', 'prio' => 'Sedang', 'status' => 'Sedang Dikerjakan', 'prog' => 50],
+            ['code' => 'TSK-001', 'title' => 'Finalisasi video Cakrawala', 'desc' => 'Revisi color grading dan kirim preview', 'pic' => $dalfa, 'due' => '2026-12-01', 'prio' => 'Tinggi', 'status' => 'Sedang Diproses', 'prog' => 75],
+            ['code' => 'TSK-002', 'title' => 'Koordinasi gathering Bandung', 'desc' => 'Konfirmasi rundown dan kebutuhan venue', 'pic' => $fadly, 'due' => '2026-12-04', 'prio' => 'Tinggi', 'status' => 'Sedang Diproses', 'prog' => 80],
+            ['code' => 'TSK-003', 'title' => 'Buat artikel wisata Ciwidey', 'desc' => 'Optimasi konten untuk website Voda Trip', 'pic' => $adinda, 'due' => '2026-12-04', 'prio' => 'Sedang', 'status' => 'Sedang Diproses', 'prog' => 50],
             ['code' => 'TSK-004', 'title' => 'Posting poster paket Desember', 'desc' => 'Instagram feed dan story', 'pic' => $adinda, 'due' => '2026-12-03', 'prio' => 'Sedang', 'status' => 'Selesai', 'prog' => 100],
-            ['code' => 'TSK-005', 'title' => 'Follow up PT Harmoni Jaya', 'desc' => 'Kirim revisi penawaran gathering', 'pic' => $fadly, 'due' => '2026-12-03', 'prio' => 'Tinggi', 'status' => 'Belum Dikerjakan', 'prog' => 0],
-            ['code' => 'TSK-006', 'title' => 'Backup footage Kirana Properti', 'desc' => 'Arsipkan footage drone dan mapping', 'pic' => $dalfa, 'due' => '2026-12-05', 'prio' => 'Sedang', 'status' => 'Belum Dikerjakan', 'prog' => 0],
+            ['code' => 'TSK-005', 'title' => 'Follow up PT Harmoni Jaya', 'desc' => 'Kirim revisi penawaran gathering', 'pic' => $fadly, 'due' => '2026-12-03', 'prio' => 'Tinggi', 'status' => 'Belum Diproses', 'prog' => 0],
+            ['code' => 'TSK-006', 'title' => 'Backup footage Kirana Properti', 'desc' => 'Arsipkan footage drone dan mapping', 'pic' => $dalfa, 'due' => '2026-12-05', 'prio' => 'Sedang', 'status' => 'Belum Diproses', 'prog' => 0],
             ['code' => 'TSK-007', 'title' => 'Rekap pembayaran kru', 'desc' => 'Sesuaikan bukti transfer November', 'pic' => $fadly, 'due' => '2026-12-03', 'prio' => 'Rendah', 'status' => 'Selesai', 'prog' => 100],
-            ['code' => 'TSK-008', 'title' => 'Riset paket outing 2027', 'desc' => 'Menunggu referensi harga hotel', 'pic' => $adinda, 'due' => '2026-12-06', 'prio' => 'Rendah', 'status' => 'Ditunda', 'prog' => 20],
+            ['code' => 'TSK-008', 'title' => 'Riset paket outing 2027', 'desc' => 'Menunggu referensi harga hotel', 'pic' => $adinda, 'due' => '2026-12-06', 'prio' => 'Rendah', 'status' => 'Belum Diproses', 'prog' => 0],
         ];
 
         $tasksMap = [];
@@ -671,6 +671,7 @@ class VodaTripSeeder extends Seeder
                     'progress_percent' => $td['prog'],
                     'due_date' => $td['due'],
                     'completed_at' => $td['status'] === 'Selesai' ? '2026-12-02 16:30:00' : null,
+                    'accepted_at' => in_array($td['status'], ['Sedang Diproses', 'Selesai'], true) ? '2026-12-01 09:00:00' : null,
                     'created_by' => $fadly->id,
                 ]
             );
@@ -796,7 +797,7 @@ class VodaTripSeeder extends Seeder
         if (ActivityLog::query()->count() === 0) {
             $logs = [
                 ['user' => $fadly, 'action' => 'payment_recorded', 'module' => 'Piutang', 'desc' => 'Pembayaran diterima · PT Arunika · Rp2.000.000'],
-                ['user' => $dalfa, 'action' => 'task_completed', 'module' => 'Tugas Harian', 'desc' => 'Tugas diselesaikan · Dalfa · Revisi video gathering'],
+                ['user' => $dalfa, 'action' => 'task_completed', 'module' => 'Tugas Request', 'desc' => 'Tugas diselesaikan · Dalfa · Revisi video gathering'],
                 ['user' => $adinda, 'action' => 'lead_created', 'module' => 'Leads', 'desc' => 'Leads baru ditambahkan · Adinda · PT Harmoni Jaya'],
                 ['user' => $fadly, 'action' => 'job_scheduled', 'module' => 'Jadwal', 'desc' => 'Jadwal dikonfirmasi · Fadly · Gathering Bandung'],
             ];

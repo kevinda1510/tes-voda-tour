@@ -56,7 +56,7 @@
                                         <span class="py-2 px-3 rounded-lg bg-[#F4F6F7] text-[#64748B] text-xs text-center">No. WA Kosong</span>
                                     @endif
                                     <button type="button"
-                                            @click='openResult(@json(["id" => $fu->id, "name" => $fu->contactName(), "board_column" => "Tindak lanjut selesai", "status" => $fu->status, "result" => $fu->result ?? ""]))'
+                                            @click="openResult(@js(["id" => $fu->id, "name" => $fu->contactName(), "board_column" => "Tindak lanjut selesai", "status" => $fu->status, "result" => $fu->result ?? ""]))"
                                             class="py-2 px-3 rounded-lg bg-[#F4F6F7] hover:bg-[#E5E9ED] text-[#172B3A] text-xs font-semibold transition cursor-pointer">
                                         Catat hasil →
                                     </button>

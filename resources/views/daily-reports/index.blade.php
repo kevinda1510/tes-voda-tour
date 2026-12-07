@@ -79,14 +79,14 @@
                                 <td class="py-3.5 pl-3 text-right whitespace-nowrap">
                                     @if(auth()->user()->isAdmin() || (int)$report->user_id === (int)auth()->id())
                                         <button type="button"
-                                                @click='openEdit(@json([
+                                                @click="openEdit(@js([
                                                     "id" => $report->id,
                                                     "report_date" => $report->report_date->format("Y-m-d"),
                                                     "task_type" => $report->task_type,
                                                     "description" => $report->description,
                                                     "due_date" => $report->due_date?->format("Y-m-d") ?? "",
                                                     "notes" => $report->notes ?? "",
-                                                ]))'
+                                                ]))"
                                                 class="text-xs font-semibold text-[#28596B] mr-2 cursor-pointer">Edit</button>
                                         <form method="POST" action="{{ route('daily-reports.destroy', $report) }}" class="inline" onsubmit="return confirm('Hapus laporan ini?')">
                                             @csrf

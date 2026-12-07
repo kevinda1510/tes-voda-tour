@@ -120,7 +120,7 @@
                                 <td class="py-3.5 pl-3 text-right whitespace-nowrap space-x-2">
                                     @if(! $lead->converted_job_id && $lead->status !== 'Tidak Jadi')
                                         <button type="button"
-                                                @click='openConvert(@json(["id" => $lead->id, "name" => $lead->name, "needs" => $lead->needs, "est" => $lead->estimated_amount]))'
+                                                @click="openConvert(@js(["id" => $lead->id, "name" => $lead->name, "needs" => $lead->needs, "est" => $lead->estimated_amount]))"
                                                 class="text-xs font-semibold text-[#D04A0A] hover:underline cursor-pointer">
                                             Konversi Deal →
                                         </button>

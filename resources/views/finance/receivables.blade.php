@@ -157,7 +157,7 @@
                                 @endif
                                 @if(auth()->user()->hasPermission('finance.manage'))
                                     <button type="button"
-                                            @click='openCorrection(@json(["id" => $p->id, "payment_date" => $p->payment_date->format("Y-m-d"), "amount" => $p->amount, "method" => $p->method, "verification_status" => $p->verification_status, "notes" => $p->notes ?? ""]))'
+                                            @click="openCorrection(@js(["id" => $p->id, "payment_date" => $p->payment_date->format("Y-m-d"), "amount" => $p->amount, "method" => $p->method, "verification_status" => $p->verification_status, "notes" => $p->notes ?? ""]))"
                                             class="text-[#D04A0A] font-medium hover:underline cursor-pointer">Koreksi</button>
                                 @endif
                             </div>

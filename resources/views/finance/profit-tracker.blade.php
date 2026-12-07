@@ -89,7 +89,7 @@
                     <tbody class="divide-y divide-[#E5E9ED]">
                         @if($tab === 'cancelled')
                             @forelse($jobs as $cj)
-                                <tr @click='openCancelled(@json(["title" => $cj->client?->name, "job_type" => $cj->job_type, "date" => \App\Support\Format::dateId($cj->job_date), "reason" => $cj->cancellation_reason ?? "Transaksi tidak terealisasi."]))'
+                                <tr @click="openCancelled(@js(["title" => $cj->client?->name, "job_type" => $cj->job_type, "date" => \App\Support\Format::dateId($cj->job_date), "reason" => $cj->cancellation_reason ?? "Transaksi tidak terealisasi."]))"
                                     class="hover:bg-rose-50/40 cursor-pointer">
                                     <td class="py-3.5 pr-3 font-semibold text-[#172B3A]">{{ $cj->client?->name }} <span class="text-[11px] text-rose-600 ml-1">(Dibatalkan)</span></td>
                                     <td class="py-3.5 px-3 text-right line-through text-[#64748B]">{{ \App\Support\Format::rupiah($cj->transaction_amount) }}</td>

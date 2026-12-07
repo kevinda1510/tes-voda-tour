@@ -74,7 +74,7 @@
                                     @endif
                                     @if(auth()->user()->hasPermission('finance.manage'))
                                         <button type="button"
-                                                @click='openEdit(@json(["id" => $exp->id, "expense_date" => $exp->expense_date->format("Y-m-d"), "name" => $exp->name, "category" => $exp->category, "amount" => $exp->amount, "notes" => $exp->notes ?? ""]))'
+                                                @click="openEdit(@js(["id" => $exp->id, "expense_date" => $exp->expense_date->format("Y-m-d"), "name" => $exp->name, "category" => $exp->category, "amount" => $exp->amount, "notes" => $exp->notes ?? ""]))"
                                                 class="text-[#28596B] font-semibold cursor-pointer">Koreksi</button>
                                     @endif
                                 </td>

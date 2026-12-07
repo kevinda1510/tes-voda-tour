@@ -116,14 +116,14 @@
                                                 };
                                             @endphp
                                             <button type="button"
-                                                    @click='openDetail(@json([
+                                                    @click="openDetail(@js([
                                                         "title" => $dj->title,
                                                         "job_date_label" => \App\Support\Format::dateId($dj->job_date),
                                                         "time_range" => ($dj->start_time ? substr($dj->start_time, 0, 5) : "08:00")." – ".($dj->end_time ? substr($dj->end_time, 0, 5) : "17:00")." WIB",
                                                         "city" => ($dj->city ?? "-")." · ".$dj->crewNamesSummary(),
                                                         "preparation_status" => $dj->preparation_status,
                                                         "needs_detail" => $dj->needs_detail ?? "Dokumentasi & koordinasi tim.",
-                                                    ]))'
+                                                    ]))"
                                                     class="w-full text-left p-2 rounded-lg border text-[11px] hover:opacity-90 transition cursor-pointer {{ $cardColor }}">
                                                 <div class="font-semibold truncate">{{ $dj->title }}</div>
                                                 <div class="text-[10px] opacity-80 truncate">{{ $dj->crewNamesSummary() }}</div>
@@ -148,14 +148,14 @@
                             <h3 class="text-lg font-bold text-[#12334F] mt-1">{{ $dj->title }}</h3>
                             <div class="text-xs text-[#64748B] mt-1">{{ $dj->city ?? '-' }} · {{ $dj->crewNamesSummary() }} · {{ $dj->preparation_status }}</div>
                             <button type="button"
-                                    @click='openDetail(@json([
+                                    @click="openDetail(@js([
                                         "title" => $dj->title,
                                         "job_date_label" => \App\Support\Format::dateId($dj->job_date),
                                         "time_range" => ($dj->start_time ? substr($dj->start_time, 0, 5) : "08:00")." – ".($dj->end_time ? substr($dj->end_time, 0, 5) : "17:00")." WIB",
                                         "city" => ($dj->city ?? "-")." · ".$dj->crewNamesSummary(),
                                         "preparation_status" => $dj->preparation_status,
                                         "needs_detail" => $dj->needs_detail ?? "Dokumentasi & koordinasi tim.",
-                                    ]))'
+                                    ]))"
                                     class="mt-3 text-xs font-semibold text-[#28596B] hover:underline cursor-pointer">
                                 Lihat detail pekerjaan →
                             </button>

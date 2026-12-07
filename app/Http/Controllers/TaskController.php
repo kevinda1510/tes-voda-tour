@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ActivityLogService;
+use App\Services\TaskCompletionNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,10 @@ use Illuminate\View\View;
 
 class TaskController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService) {}
+    public function __construct(
+        private readonly ActivityLogService $activityLogService,
+        private readonly TaskCompletionNotificationService $taskCompletionNotificationService
+    ) {}
 
     public function index(Request $request): View
     {
@@ -257,28 +261,41 @@ class TaskController extends Controller
             'status' => ['required', Rule::in(Task::STATUSES)],
         ]);
 
-        $oldStatus = $task->status;
-        $newStatus = $validated['status'];
-        $progress = match ($newStatus) {
-            'Belum Diproses' => 0,
-            'Selesai' => 100,
-            default => max(25, $task->progress_percent),
-        };
+        $task = DB::transaction(function () use ($task, $user, $validated): Task {
+            $task = Task::query()->lockForUpdate()->findOrFail($task->id);
+            $isAssigned = $task->assignees()->whereKey($user->id)->exists();
 
-        $task->update([
-            'status' => $newStatus,
-            'progress_percent' => $progress,
-            'completed_at' => $newStatus === 'Selesai' ? ($task->completed_at ?? now()) : null,
-        ]);
+            if (! $user->isStaff() || ! $isAssigned || $task->accepted_at === null || $task->is_archived) {
+                abort(403, 'Anda tidak berhak mengubah status tugas ini.');
+            }
 
-        $this->activityLogService->log(
-            'task_status_updated',
-            'Tugas Request',
-            "Status tugas {$task->title} berubah: {$oldStatus} → {$newStatus}",
-            $task,
-            ['status' => $oldStatus],
-            ['status' => $newStatus]
-        );
+            $oldStatus = $task->status;
+            $newStatus = $validated['status'];
+            $progress = match ($newStatus) {
+                'Belum Diproses' => 0,
+                'Selesai' => 100,
+                default => max(25, $task->progress_percent),
+            };
+
+            $task->update([
+                'status' => $newStatus,
+                'progress_percent' => $progress,
+                'completed_at' => $newStatus === 'Selesai' ? ($task->completed_at ?? now()) : null,
+            ]);
+
+            $this->activityLogService->log(
+                'task_status_updated',
+                'Tugas Request',
+                "Status tugas {$task->title} berubah: {$oldStatus} → {$newStatus}",
+                $task,
+                ['status' => $oldStatus],
+                ['status' => $newStatus]
+            );
+
+            $this->taskCompletionNotificationService->queueIfEligible($task, $user, $oldStatus);
+
+            return $task;
+        });
 
         if ($request->expectsJson()) {
             return response()->json([

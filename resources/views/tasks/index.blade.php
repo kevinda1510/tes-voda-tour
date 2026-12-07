@@ -6,10 +6,40 @@
     <div x-data="{
         addTaskOpen: false,
         editTaskOpen: false,
+        completionConfirmationOpen: false,
+        pendingStatusSelect: null,
         editTask: { id: null, title: '', description: '', pic_id: null, priority: 'Sedang', due_date: '', notes: '' },
         openEdit(task) {
             this.editTask = { ...task };
             this.editTaskOpen = true;
+        },
+        handleTaskStatusChange(select) {
+            if (select.value === 'Selesai') {
+                this.pendingStatusSelect = select;
+                this.completionConfirmationOpen = true;
+                return;
+            }
+
+            select.form.submit();
+        },
+        cancelTaskCompletion() {
+            if (this.pendingStatusSelect) {
+                this.pendingStatusSelect.value = this.pendingStatusSelect.dataset.previousStatus;
+            }
+
+            this.pendingStatusSelect = null;
+            this.completionConfirmationOpen = false;
+        },
+        confirmTaskCompletion() {
+            if (! this.pendingStatusSelect) {
+                this.completionConfirmationOpen = false;
+                return;
+            }
+
+            const form = this.pendingStatusSelect.form;
+            this.pendingStatusSelect = null;
+            this.completionConfirmationOpen = false;
+            form.submit();
         }
     }">
         {{-- Header --}}
@@ -146,7 +176,7 @@
                                                 <form method="POST" action="{{ route('tasks.status', $task) }}">
                                                     @csrf
                                                     @method('PATCH')
-                                                    <select name="status" onchange="this.form.submit()" class="text-[11px] border border-[#E5E9ED] rounded px-1.5 py-0.5 text-[#172B3A]">
+                                                    <select name="status" @change="handleTaskStatusChange($event.target)" data-previous-status="{{ $task->status }}" class="text-[11px] border border-[#E5E9ED] rounded px-1.5 py-0.5 text-[#172B3A]">
                                                         @foreach(\App\Models\Task::STATUSES as $st)
                                                             <option value="{{ $st }}" @selected($task->status === $st)>{{ $st }}</option>
                                                         @endforeach
@@ -213,7 +243,7 @@
                                             <form method="POST" action="{{ route('tasks.status', $task) }}">
                                                 @csrf
                                                 @method('PATCH')
-                                                <select name="status" onchange="this.form.submit()"
+                                                <select name="status" @change="handleTaskStatusChange($event.target)" data-previous-status="{{ $task->status }}"
                                                         class="rounded-full border border-[#E5E9ED] bg-white px-2.5 py-1 text-[11px] font-medium text-[#172B3A]">
                                                     @foreach(\App\Models\Task::STATUSES as $st)
                                                         <option value="{{ $st }}" @selected($task->status === $st)>{{ $st }}</option>
@@ -293,6 +323,29 @@
                         <div class="text-xs text-[#64748B]">{{ $mTotal }} tugas · {{ $mDone }} selesai</div>
                     </div>
                 @endforeach
+            </div>
+        </div>
+
+        <div x-show="completionConfirmationOpen" x-cloak x-transition.opacity
+             class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[1px]"
+             role="dialog" aria-modal="true" aria-labelledby="task-completion-title"
+             @click.self="cancelTaskCompletion()"
+             @keydown.escape.window="cancelTaskCompletion()">
+            <div class="w-full max-w-md rounded-2xl border border-[#E5E9ED] bg-white p-6 shadow-2xl">
+                <h2 id="task-completion-title" class="text-lg font-bold text-[#12334F]">Konfirmasi penyelesaian tugas</h2>
+                <p class="mt-2 text-sm text-[#64748B]">
+                    Apakah Anda yakin tugas ini telah selesai? Setelah dikonfirmasi, status tugas menjadi Selesai dan Owner akan menerima notifikasi WhatsApp.
+                </p>
+                <div class="mt-6 flex justify-end gap-3">
+                    <button type="button" @click="cancelTaskCompletion()"
+                            class="rounded-lg bg-[#F4F6F7] px-4 py-2.5 text-sm font-medium text-[#64748B]">
+                        Belum, kembali
+                    </button>
+                    <button type="button" @click="confirmTaskCompletion()"
+                            class="rounded-lg bg-[#D04A0A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#B93E08]">
+                        Ya, tugas telah selesai
+                    </button>
+                </div>
             </div>
         </div>
 

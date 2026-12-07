@@ -119,8 +119,16 @@
                                 <td class="py-3.5 px-3 whitespace-nowrap text-[#64748B]">{{ \App\Support\Format::dateId($lead->entered_at) }}</td>
                                 <td class="py-3.5 pl-3 text-right whitespace-nowrap space-x-2">
                                     @if(! $lead->converted_job_id && $lead->status !== 'Tidak Jadi')
+                                        @php
+                                            $convertLeadData = [
+                                                'id' => $lead->id,
+                                                'name' => $lead->name,
+                                                'needs' => $lead->needs,
+                                                'est' => $lead->estimated_amount,
+                                            ];
+                                        @endphp
                                         <button type="button"
-                                                @click='openConvert(@json(["id" => $lead->id, "name" => $lead->name, "needs" => $lead->needs, "est" => $lead->estimated_amount]))'
+                                                @click="openConvert(@js($convertLeadData))"
                                                 class="text-xs font-semibold text-[#D04A0A] hover:underline cursor-pointer">
                                             Konversi Deal →
                                         </button>

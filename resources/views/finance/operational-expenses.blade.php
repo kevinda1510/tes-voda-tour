@@ -73,8 +73,18 @@
                                         <a href="{{ route('operational-expenses.proof', $exp) }}" target="_blank" class="text-[#D04A0A] font-medium hover:underline">Lihat bukti ↗</a>
                                     @endif
                                     @if(auth()->user()->hasPermission('finance.manage'))
+                                        @php
+                                            $expEditData = [
+                                                'id' => $exp->id,
+                                                'expense_date' => $exp->expense_date->format('Y-m-d'),
+                                                'name' => $exp->name,
+                                                'category' => $exp->category,
+                                                'amount' => $exp->amount,
+                                                'notes' => $exp->notes ?? '',
+                                            ];
+                                        @endphp
                                         <button type="button"
-                                                @click='openEdit(@json(["id" => $exp->id, "expense_date" => $exp->expense_date->format("Y-m-d"), "name" => $exp->name, "category" => $exp->category, "amount" => $exp->amount, "notes" => $exp->notes ?? ""]))'
+                                                @click="openEdit(@js($expEditData))"
                                                 class="text-[#28596B] font-semibold cursor-pointer">Koreksi</button>
                                     @endif
                                 </td>

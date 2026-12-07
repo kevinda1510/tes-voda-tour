@@ -16,9 +16,10 @@ class VodaTripSeederTest extends TestCase
     {
         $this->seed(VodaTripSeeder::class);
 
-        $this->assertSame(['admin', 'staff'], Role::query()->orderBy('slug')->pluck('slug')->all());
+        $this->assertSame(['Karyawan', 'Owner'], Role::query()->orderBy('name')->pluck('name')->all());
 
         $owner = User::query()->where('email', 'ono@vodatrip.co')->firstOrFail();
+        $this->assertSame('Pak Ono', $owner->name);
         $this->assertSame('admin', $owner->role->slug);
         $this->assertSame('Owner', $owner->role->name);
 

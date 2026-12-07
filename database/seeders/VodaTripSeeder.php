@@ -116,7 +116,7 @@ class VodaTripSeeder extends Seeder
             ['email' => 'ono@vodatrip.co'],
             [
                 'role_id' => $adminRole->id,
-                'name' => 'Ono',
+                'name' => 'Pak Ono',
                 'job_title' => 'Owner',
                 'is_active' => true,
                 'password' => $password,

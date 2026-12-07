@@ -156,8 +156,18 @@
                                     <a href="{{ route('payments.proof', $p) }}" target="_blank" class="text-[#28596B] underline">Bukti</a>
                                 @endif
                                 @if(auth()->user()->hasPermission('finance.manage'))
+                                    @php
+                                        $payCorrectData = [
+                                            'id' => $p->id,
+                                            'payment_date' => $p->payment_date->format('Y-m-d'),
+                                            'amount' => $p->amount,
+                                            'method' => $p->method,
+                                            'verification_status' => $p->verification_status,
+                                            'notes' => $p->notes ?? '',
+                                        ];
+                                    @endphp
                                     <button type="button"
-                                            @click='openCorrection(@json(["id" => $p->id, "payment_date" => $p->payment_date->format("Y-m-d"), "amount" => $p->amount, "method" => $p->method, "verification_status" => $p->verification_status, "notes" => $p->notes ?? ""]))'
+                                            @click="openCorrection(@js($payCorrectData))"
                                             class="text-[#D04A0A] font-medium hover:underline cursor-pointer">Koreksi</button>
                                 @endif
                             </div>

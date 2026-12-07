@@ -42,6 +42,13 @@
                     <label class="text-xs text-[#64748B]">Website
                         <input name="company_website" value="{{ $settings['company_website'] ?? '' }}" class="mt-1 w-full rounded-lg border border-[#E5E9ED] px-3 py-2.5 text-sm">
                     </label>
+                    <label class="text-xs text-[#64748B]">Nomor WhatsApp Owner
+                        <input type="tel" inputmode="numeric" name="owner_whatsapp" value="{{ $settings['owner_whatsapp'] ?? '' }}" pattern="[1-9][0-9]{7,14}" autocomplete="tel" placeholder="6281234567890" class="mt-1 w-full rounded-lg border border-[#E5E9ED] px-3 py-2.5 text-sm">
+                        <span class="mt-1 block text-[11px]">Gunakan format internasional, hanya angka (contoh: 6281234567890).</span>
+                        @error('owner_whatsapp')
+                            <span class="mt-1 block text-[11px] text-rose-600">{{ $message }}</span>
+                        @enderror
+                    </label>
                     <label class="text-xs text-[#64748B]">Mata uang
                         <input name="currency" required value="{{ $settings['currency'] ?? 'IDR' }}" class="mt-1 w-full rounded-lg border border-[#E5E9ED] px-3 py-2.5 text-sm">
                     </label>

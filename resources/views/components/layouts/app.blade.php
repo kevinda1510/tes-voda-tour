@@ -227,6 +227,14 @@
                 </div>
             @endif
 
+            @if(session('warning'))
+                <div x-data="{ show: true }" x-show="show" role="alert"
+                     class="mb-5 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <span>{{ session('warning') }}</span>
+                    <button type="button" @click="show = false" class="ml-4 font-semibold text-amber-700 hover:text-amber-900">×</button>
+                </div>
+            @endif
+
             @if($errors->any())
                 <div class="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-900">
                     <div class="font-semibold mb-1">Terjadi kesalahan validasi:</div>

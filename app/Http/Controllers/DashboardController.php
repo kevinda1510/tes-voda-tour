@@ -51,10 +51,14 @@ class DashboardController extends Controller
             ->get();
 
         // Team performance summary
-        $teamPerformance = User::query()
-            ->with('assignedTasks')
-            ->where('is_active', true)
-            ->get()
+        $teamPerformanceQuery = User::query()
+            ->with(['assignedTasks' => static fn ($query) => $query
+                ->when($user->isStaff(), static fn ($query) => $query->where('task_assignments.is_primary', true))])
+            ->where('is_active', true);
+        if ($user->isStaff()) {
+            $teamPerformanceQuery->whereKey($user->id);
+        }
+        $teamPerformance = $teamPerformanceQuery->get()
             ->map(static function (User $member): array {
                 $total = $member->assignedTasks->count();
                 $done = $member->assignedTasks->where('status', 'Selesai')->count();
@@ -100,7 +104,9 @@ class DashboardController extends Controller
             ->whereDate('due_date', '<', now()->toDateString())
             ->orderBy('due_date');
         if ($user->isStaff()) {
-            $overdueTasksQuery->whereHas('assignees', static fn ($q) => $q->where('users.id', $user->id));
+            $overdueTasksQuery->whereHas('assignees', static fn ($q) => $q
+                ->where('users.id', $user->id)
+                ->where('task_assignments.is_primary', true));
         }
         $overdueTasks = $overdueTasksQuery->limit(5)->get();
 
@@ -184,7 +190,9 @@ class DashboardController extends Controller
             });
 
         if ($user->isStaff()) {
-            $tasksQuery->whereHas('assignees', static fn ($aq) => $aq->where('users.id', $user->id));
+            $tasksQuery->whereHas('assignees', static fn ($aq) => $aq
+                ->where('users.id', $user->id)
+                ->where('task_assignments.is_primary', true));
         }
 
         foreach ($tasksQuery->limit(5)->get() as $task) {

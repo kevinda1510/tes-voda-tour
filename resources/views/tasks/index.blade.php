@@ -85,18 +85,22 @@
             {{-- Tabs + View Toggle --}}
             <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E5E9ED]">
                 <div class="flex items-center gap-6 text-sm">
-                    <a href="{{ route('tasks.index', ['tab' => 'all', 'view' => $viewMode]) }}"
-                       class="pb-2 border-b-2 transition {{ $tab === 'all' ? 'border-[#D04A0A] text-[#D04A0A] font-semibold' : 'border-transparent text-[#64748B] hover:text-[#172B3A]' }}">
-                        Semua tugas
-                    </a>
+                    @unless($isStaff)
+                        <a href="{{ route('tasks.index', ['tab' => 'all', 'view' => $viewMode]) }}"
+                           class="pb-2 border-b-2 transition {{ $tab === 'all' ? 'border-[#D04A0A] text-[#D04A0A] font-semibold' : 'border-transparent text-[#64748B] hover:text-[#172B3A]' }}">
+                            Semua tugas
+                        </a>
+                    @endunless
                     <a href="{{ route('tasks.index', ['tab' => 'mine', 'view' => $viewMode]) }}"
                        class="pb-2 border-b-2 transition {{ $tab === 'mine' ? 'border-[#D04A0A] text-[#D04A0A] font-semibold' : 'border-transparent text-[#64748B] hover:text-[#172B3A]' }}">
                         Tugas saya
                     </a>
-                    <a href="{{ route('tasks.index', ['tab' => 'archived', 'view' => $viewMode]) }}"
-                       class="pb-2 border-b-2 transition {{ $tab === 'archived' ? 'border-[#D04A0A] text-[#D04A0A] font-semibold' : 'border-transparent text-[#64748B] hover:text-[#172B3A]' }}">
-                        Arsip
-                    </a>
+                    @unless($isStaff)
+                        <a href="{{ route('tasks.index', ['tab' => 'archived', 'view' => $viewMode]) }}"
+                           class="pb-2 border-b-2 transition {{ $tab === 'archived' ? 'border-[#D04A0A] text-[#D04A0A] font-semibold' : 'border-transparent text-[#64748B] hover:text-[#172B3A]' }}">
+                            Arsip
+                        </a>
+                    @endunless
                 </div>
 
                 <div class="flex items-center gap-2 bg-[#F4F6F7] p-1 rounded-lg border border-[#E5E9ED]">
@@ -117,12 +121,14 @@
                 <input type="hidden" name="view" value="{{ $viewMode }}">
                 <input type="text" name="search" value="{{ $filters['search'] }}" placeholder="Cari tugas..."
                        class="lg:col-span-2 rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs focus:outline-none focus:border-[#28596B]">
-                <select name="pic_id" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs">
-                    <option value="">Semua PIC</option>
-                    @foreach($teamMembers as $member)
-                        <option value="{{ $member->id }}" @selected((string)$filters['pic_id'] === (string)$member->id)>{{ $member->name }}</option>
-                    @endforeach
-                </select>
+                @unless($isStaff)
+                    <select name="pic_id" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs">
+                        <option value="">Semua PIC</option>
+                        @foreach($teamMembers as $member)
+                            <option value="{{ $member->id }}" @selected((string)$filters['pic_id'] === (string)$member->id)>{{ $member->name }}</option>
+                        @endforeach
+                    </select>
+                @endunless
                 <select name="status" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs">
                     <option value="">Semua status</option>
                     @foreach(\App\Models\Task::STATUSES as $st)
@@ -310,6 +316,7 @@
         </div>
 
         {{-- Team Workload Card --}}
+        @unless($isStaff)
         <div class="voda-card p-5">
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 items-center">
                 <div class="font-bold text-sm text-[#12334F]">Beban kerja tim</div>
@@ -325,6 +332,7 @@
                 @endforeach
             </div>
         </div>
+        @endunless
 
         <div x-show="completionConfirmationOpen" x-cloak x-transition.opacity
              class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[1px]"
@@ -334,7 +342,7 @@
             <div class="w-full max-w-md rounded-2xl border border-[#E5E9ED] bg-white p-6 shadow-2xl">
                 <h2 id="task-completion-title" class="text-lg font-bold text-[#12334F]">Konfirmasi penyelesaian tugas</h2>
                 <p class="mt-2 text-sm text-[#64748B]">
-                    Apakah Anda yakin tugas ini telah selesai? Setelah dikonfirmasi, status tugas menjadi Selesai dan Owner akan menerima notifikasi WhatsApp.
+                    Setelah dikonfirmasi, status menjadi Selesai dan laporan pekerjaan akan dikirim otomatis ke Owner melalui WhatsApp.
                 </p>
                 <div class="mt-6 flex justify-end gap-3">
                     <button type="button" @click="cancelTaskCompletion()"

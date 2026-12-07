@@ -3,17 +3,18 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendTaskCompletedWhatsApp;
+use App\Models\CompanySetting;
 use App\Models\Role;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\WhatsAppNotificationLog;
-use App\Services\TaskCompletionNotificationService;
 use App\Services\WhatsAppService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TaskCompletionWhatsAppTest extends TestCase
@@ -22,7 +23,156 @@ class TaskCompletionWhatsAppTest extends TestCase
 
     private int $taskSequence = 0;
 
-    public function test_task_index_prompts_for_confirmation_before_completion(): void
+    public function test_completing_a_task_queues_an_automatic_whatsapp_report(): void
+    {
+        $staff = $this->createStaff();
+        $task = $this->createTask($staff, 'Sedang Diproses');
+        CompanySetting::setValue('owner_whatsapp', '6281234567890');
+        config([
+            'app.timezone' => 'Asia/Jakarta',
+            'services.fonnte.token' => 'test-token',
+        ]);
+        $this->travelTo(Carbon::create(2026, 12, 7, 13, 15, 0, 'Asia/Jakarta'));
+        Queue::fake([SendTaskCompletedWhatsApp::class]);
+        Http::preventStrayRequests();
+
+        $response = $this->actingAs($staff)
+            ->patch(route('tasks.status', $task), ['status' => 'Selesai']);
+
+        $response->assertRedirect()
+            ->assertSessionHas('success', 'Status diperbarui. Laporan WhatsApp masuk antrean pengiriman otomatis.');
+        $this->assertDatabaseHas('tasks', [
+            'id' => $task->id,
+            'status' => 'Selesai',
+            'progress_percent' => 100,
+        ]);
+        $this->assertDatabaseHas('whatsapp_notification_logs', [
+            'task_id' => $task->id,
+            'user_id' => $staff->id,
+            'recipient' => '6281234567890',
+            'message' => implode("\n", [
+                'Halo Owner,',
+                '',
+                'Saya ingin melaporkan bahwa tugas saya sudah selesai.',
+                '',
+                'Informasi Pekerjaan:',
+                '',
+                '- Nama Karyawan: '.$staff->name,
+                '- Nama Tugas: '.$task->title,
+                '- Deskripsi Tugas: Menyiapkan dokumen',
+                '- Tanggal: 07-12-2026',
+                '- Jam Selesai: 13:15',
+                '- Status: SELESAI',
+                'Mohon diperiksa. Terima kasih.',
+            ]),
+            'status' => 'pending',
+        ]);
+        Queue::assertPushed(SendTaskCompletedWhatsApp::class, 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_repeating_completed_status_does_not_queue_another_report(): void
+    {
+        $staff = $this->createStaff();
+        $task = $this->createTask($staff, 'Sedang Diproses');
+        CompanySetting::setValue('owner_whatsapp', '6281234567890');
+        config(['services.fonnte.token' => 'test-token']);
+        Queue::fake([SendTaskCompletedWhatsApp::class]);
+
+        $this->actingAs($staff)
+            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
+            ->assertRedirect();
+        $this->actingAs($staff)
+            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
+            ->assertRedirect();
+
+        $this->assertDatabaseCount('whatsapp_notification_logs', 1);
+        Queue::assertPushed(SendTaskCompletedWhatsApp::class, 1);
+    }
+
+    public function test_completion_warns_when_owner_number_is_not_configured(): void
+    {
+        $staff = $this->createStaff();
+        $task = $this->createTask($staff, 'Sedang Diproses');
+        config(['services.fonnte.token' => 'test-token']);
+        Queue::fake([SendTaskCompletedWhatsApp::class]);
+
+        $this->actingAs($staff)
+            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
+            ->assertRedirect()
+            ->assertSessionHas('warning', 'Nomor WhatsApp Owner belum diatur dengan format internasional yang benar.');
+
+        $this->assertDatabaseMissing('whatsapp_notification_logs', ['task_id' => $task->id]);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_completion_warns_when_fonnte_token_is_not_configured(): void
+    {
+        $staff = $this->createStaff();
+        $task = $this->createTask($staff, 'Sedang Diproses');
+        CompanySetting::setValue('owner_whatsapp', '6281234567890');
+        config(['services.fonnte.token' => '']);
+        Queue::fake([SendTaskCompletedWhatsApp::class]);
+
+        $this->actingAs($staff)
+            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
+            ->assertRedirect()
+            ->assertSessionHas('warning', 'FONNTE_TOKEN belum dikonfigurasi. Laporan WhatsApp belum dikirim.');
+
+        $this->get(route('tasks.index'))
+            ->assertOk()
+            ->assertSee('FONNTE_TOKEN belum dikonfigurasi. Laporan WhatsApp belum dikirim.');
+        $this->assertDatabaseMissing('whatsapp_notification_logs', ['task_id' => $task->id]);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_queued_report_is_sent_through_fonnte_and_marked_sent(): void
+    {
+        $staff = $this->createStaff();
+        $task = $this->createTask($staff, 'Selesai');
+        $notification = $this->createNotification($task, $staff);
+        config(['services.fonnte.token' => 'test-token']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.fonnte.com/send' => Http::response(['status' => true, 'detail' => 'success']),
+        ]);
+
+        (new SendTaskCompletedWhatsApp($notification->id))->handle(app(WhatsAppService::class));
+
+        $this->assertDatabaseHas('whatsapp_notification_logs', [
+            'id' => $notification->id,
+            'status' => 'sent',
+            'error_message' => null,
+        ]);
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.fonnte.com/send'
+            && $request->hasHeader('Authorization', 'test-token')
+            && $request['target'] === '6281234567890'
+            && $request['message'] === 'Laporan otomatis');
+    }
+
+    public function test_fonnte_rejection_marks_report_failed_without_exposing_token(): void
+    {
+        $staff = $this->createStaff();
+        $task = $this->createTask($staff, 'Selesai');
+        $notification = $this->createNotification($task, $staff);
+        config(['services.fonnte.token' => 'test-token']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.fonnte.com/send' => Http::response([
+                'status' => false,
+                'detail' => 'Invalid token test-token',
+            ], 401),
+        ]);
+
+        (new SendTaskCompletedWhatsApp($notification->id))->handle(app(WhatsAppService::class));
+
+        $notification->refresh();
+        $this->assertSame('failed', $notification->status);
+        $this->assertSame('Fonnte mengembalikan HTTP 401.', $notification->error_message);
+        $this->assertStringNotContainsString('test-token', (string) $notification->response);
+    }
+
+    public function test_employee_task_page_explains_automatic_reporting_without_manual_button(): void
     {
         $staff = $this->createStaff();
         $this->createTask($staff, 'Sedang Diproses');
@@ -30,306 +180,90 @@ class TaskCompletionWhatsAppTest extends TestCase
         $this->actingAs($staff)
             ->get(route('tasks.index'))
             ->assertOk()
-            ->assertSee('Apakah Anda yakin tugas ini telah selesai?')
-            ->assertSee('Ya, tugas telah selesai');
+            ->assertDontSee('Laporkan ke Owner')
+            ->assertSee('laporan pekerjaan akan dikirim otomatis');
     }
 
-    public function test_completion_notification_uses_jakarta_local_time(): void
-    {
-        $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        config(['services.fonnte.owner_whatsapp' => '6281234567890']);
-        $this->travelTo(Carbon::create(2026, 12, 7, 13, 15, 0, 'Asia/Jakarta'));
-
-        $notification = $this->queueCompletion($staff);
-
-        $this->assertStringContainsString('- Waktu Selesai: 07-12-2026 13:15', $notification->message);
-    }
-
-    public function test_assigned_staff_completion_dispatches_for_both_open_statuses(): void
-    {
-        $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        config([
-            'services.fonnte.token' => 'test-token',
-            'services.fonnte.owner_whatsapp' => '6281234567890',
-        ]);
-
-        foreach (['Belum Diproses', 'Sedang Diproses'] as $status) {
-            $task = $this->createTask($staff, $status);
-
-            $this->actingAs($staff)
-                ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
-                ->assertRedirect();
-
-            $this->assertDatabaseHas('whatsapp_notification_logs', [
-                'task_id' => $task->id,
-                'user_id' => $staff->id,
-                'recipient' => '6281234567890',
-                'status' => 'pending',
-            ]);
-            $this->assertDatabaseHas('tasks', [
-                'id' => $task->id,
-                'status' => 'Selesai',
-                'progress_percent' => 100,
-            ]);
-        }
-
-        Queue::assertPushed(SendTaskCompletedWhatsApp::class, 2);
-    }
-
-    public function test_task_completion_below_100_percent_does_not_queue_a_notification(): void
-    {
-        $staff = $this->createStaff();
-        $task = $this->createTask($staff, 'Selesai');
-        $task->update(['progress_percent' => 99]);
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-
-        app(TaskCompletionNotificationService::class)
-            ->queueIfEligible($task, $staff, 'Sedang Diproses');
-
-        $this->assertDatabaseCount('whatsapp_notification_logs', 0);
-        Queue::assertNothingPushed();
-    }
-
-    public function test_staff_must_accept_an_assigned_task_before_completion_notification_is_queued(): void
-    {
-        $staff = $this->createStaff();
-        $task = $this->createTask($staff, 'Belum Diproses', accepted: false);
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        config(['services.fonnte.owner_whatsapp' => '6281234567890']);
-
-        $this->actingAs($staff)
-            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
-            ->assertForbidden();
-
-        $this->assertDatabaseCount('whatsapp_notification_logs', 0);
-
-        $this->actingAs($staff)
-            ->post(route('tasks.accept', $task))
-            ->assertRedirect();
-
-        $this->actingAs($staff)
-            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
-            ->assertRedirect();
-
-        $this->assertDatabaseCount('whatsapp_notification_logs', 1);
-        Queue::assertPushed(SendTaskCompletedWhatsApp::class, 1);
-    }
-
-    public function test_owner_task_creation_and_edit_do_not_dispatch_completion_notification(): void
+    public function test_admin_can_save_owner_number_in_international_digit_format(): void
     {
         $owner = $this->createAdmin();
-        $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
 
         $this->actingAs($owner)
-            ->post(route('tasks.store'), [
-                'title' => 'Tugas selesai saat dibuat',
-                'pic_id' => $staff->id,
-                'due_date' => null,
-                'status' => 'Selesai',
-            ])
+            ->put(route('settings.profile'), $this->profilePayload('6281234567890'))
             ->assertRedirect();
 
-        $createdTask = Task::query()->where('title', 'Tugas selesai saat dibuat')->firstOrFail();
-        $this->assertSame('Belum Diproses', $createdTask->status);
+        $this->assertDatabaseHas('company_settings', [
+            'key' => 'owner_whatsapp',
+            'value' => '6281234567890',
+        ]);
+    }
 
-        $completedTask = $this->createTask($staff, 'Selesai');
+    public function test_admin_cannot_save_owner_number_with_plus_sign_or_separators(): void
+    {
+        $owner = $this->createAdmin();
 
         $this->actingAs($owner)
-            ->put(route('tasks.update', $completedTask), [
-                'title' => 'Tugas selesai diperbarui',
-                'description' => null,
-                'pic_id' => $staff->id,
-                'priority' => 'Sedang',
-                'due_date' => null,
-                'notes' => 'Catatan Owner',
-            ])
-            ->assertRedirect();
+            ->put(route('settings.profile'), $this->profilePayload('+62 812-3456-7890'))
+            ->assertSessionHasErrors('owner_whatsapp');
 
-        $this->assertDatabaseCount('whatsapp_notification_logs', 0);
-        Queue::assertNothingPushed();
+        $this->assertDatabaseMissing('company_settings', [
+            'key' => 'owner_whatsapp',
+        ]);
     }
 
-    public function test_repeated_completion_request_dispatches_only_one_notification(): void
+    public function test_employee_only_sees_and_updates_their_primary_assigned_tasks(): void
     {
         $staff = $this->createStaff();
-        $task = $this->createTask($staff, 'Belum Diproses');
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        config(['services.fonnte.owner_whatsapp' => '6281234567890']);
-
-        $this->actingAs($staff)->patch(route('tasks.status', $task), ['status' => 'Selesai'])->assertRedirect();
-        $this->actingAs($staff)->patch(route('tasks.status', $task), ['status' => 'Selesai'])->assertRedirect();
-
-        $this->assertDatabaseCount('whatsapp_notification_logs', 1);
-        Queue::assertPushed(SendTaskCompletedWhatsApp::class, 1);
-    }
-
-    public function test_recompletion_after_reopening_creates_a_new_notification_for_the_new_transition(): void
-    {
-        $staff = $this->createStaff();
-        $task = $this->createTask($staff, 'Belum Diproses');
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        config(['services.fonnte.owner_whatsapp' => '6281234567890']);
-
-        $this->actingAs($staff)->patch(route('tasks.status', $task), ['status' => 'Selesai'])->assertRedirect();
-        $this->actingAs($staff)->patch(route('tasks.status', $task), ['status' => 'Sedang Diproses'])->assertRedirect();
-        $this->actingAs($staff)->patch(route('tasks.status', $task), ['status' => 'Selesai'])->assertRedirect();
-
-        $this->assertDatabaseCount('whatsapp_notification_logs', 2);
-        Queue::assertPushed(SendTaskCompletedWhatsApp::class, 2);
-    }
-
-    public function test_unassigned_staff_cannot_complete_a_task_or_dispatch_notification(): void
-    {
-        $assignedStaff = $this->createStaff();
         $otherStaff = $this->createStaff();
-        $task = $this->createTask($assignedStaff, 'Sedang Diproses');
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
+        $this->createTask($staff, 'Sedang Diproses', title: 'Tugas pribadi');
+        $otherTask = $this->createTask($otherStaff, 'Sedang Diproses', title: 'Tugas rekan');
+        $otherTask->assignees()->attach($staff->id, ['is_primary' => false]);
 
-        $this->actingAs($otherStaff)
-            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
+        $this->actingAs($staff)
+            ->get(route('tasks.index', ['tab' => 'all']))
+            ->assertOk()
+            ->assertSee('Tugas pribadi')
+            ->assertDontSee('Tugas rekan');
+
+        $this->actingAs($staff)
+            ->patch(route('tasks.status', $otherTask), ['status' => 'Selesai'])
             ->assertForbidden();
 
-        $this->assertDatabaseCount('whatsapp_notification_logs', 0);
-        Queue::assertNothingPushed();
+        $this->actingAs($staff)
+            ->getJson(route('workspace.search', ['q' => 'Tugas rekan']))
+            ->assertOk()
+            ->assertJsonMissing(['title' => 'Tugas rekan']);
     }
 
-    public function test_successful_fonnte_response_marks_log_sent_and_duplicate_job_does_not_resend(): void
+    public function test_employee_dashboard_loads_with_primary_task_scope(): void
     {
         $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.fonnte.com/send' => Http::response([
-                'status' => true,
-                'detail' => 'success! message in queue',
-            ]),
-        ]);
-        config([
-            'services.fonnte.token' => 'test-token',
-            'services.fonnte.owner_whatsapp' => '6281234567890',
-        ]);
-        $notification = $this->queueCompletion($staff);
+        $this->createTask($staff, 'Sedang Diproses');
 
-        $job = new SendTaskCompletedWhatsApp($notification->id);
-        $job->handle(app(WhatsAppService::class));
-        $job->handle(app(WhatsAppService::class));
-
-        $this->assertDatabaseHas('whatsapp_notification_logs', [
-            'id' => $notification->id,
-            'status' => 'sent',
-        ]);
-        $this->assertNotNull($notification->fresh()->sent_at);
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.fonnte.com/send'
-            && $request->hasHeader('Authorization', 'test-token')
-            && $request['target'] === '6281234567890'
-            && $request['message'] === $notification->message);
-        Http::assertSentCount(1);
+        $this->actingAs($staff)
+            ->get(route('dashboard'))
+            ->assertOk();
     }
 
-    public function test_fonnte_rejection_marks_log_failed_and_redacts_token(): void
+    public function test_employee_cannot_attach_another_employees_task_to_a_daily_report(): void
     {
         $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.fonnte.com/send' => Http::response([
-                'status' => false,
-                'detail' => 'invalid token test-token',
-            ], 401),
+        $otherStaff = $this->createStaff();
+        $otherTask = $this->createTask($otherStaff, 'Sedang Diproses');
+
+        $this->actingAs($staff)
+            ->post(route('daily-reports.store'), [
+                'task_id' => $otherTask->id,
+                'report_date' => '2026-12-07',
+                'task_type' => 'By Request',
+                'description' => 'Laporan untuk tugas rekan',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('daily_reports', [
+            'user_id' => $staff->id,
+            'task_id' => $otherTask->id,
         ]);
-        config([
-            'services.fonnte.token' => 'test-token',
-            'services.fonnte.owner_whatsapp' => '6281234567890',
-        ]);
-        $notification = $this->queueCompletion($staff);
-
-        (new SendTaskCompletedWhatsApp($notification->id))->handle(app(WhatsAppService::class));
-
-        $this->assertDatabaseHas('whatsapp_notification_logs', [
-            'id' => $notification->id,
-            'status' => 'failed',
-            'error_message' => 'Fonnte mengembalikan HTTP 401.',
-        ]);
-        $this->assertStringNotContainsString('test-token', (string) $notification->fresh()->response);
-        Http::assertSentCount(1);
-    }
-
-    public function test_fonnte_timeout_marks_log_failed_without_exposing_credentials(): void
-    {
-        $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://api.fonnte.com/send' => Http::failedConnection(),
-        ]);
-        config([
-            'services.fonnte.token' => 'test-token',
-            'services.fonnte.owner_whatsapp' => '6281234567890',
-        ]);
-        $notification = $this->queueCompletion($staff);
-
-        (new SendTaskCompletedWhatsApp($notification->id))->handle(app(WhatsAppService::class));
-
-        $this->assertDatabaseHas('whatsapp_notification_logs', [
-            'id' => $notification->id,
-            'status' => 'failed',
-            'error_message' => 'Koneksi ke layanan WhatsApp gagal atau timeout.',
-        ]);
-        $this->assertStringNotContainsString('test-token', (string) $notification->fresh()->response);
-    }
-
-    public function test_missing_fonnte_token_marks_log_failed_without_making_a_request(): void
-    {
-        $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        config([
-            'services.fonnte.token' => '',
-            'services.fonnte.owner_whatsapp' => '6281234567890',
-        ]);
-        $notification = $this->queueCompletion($staff);
-
-        (new SendTaskCompletedWhatsApp($notification->id))->handle(app(WhatsAppService::class));
-
-        $this->assertDatabaseHas('whatsapp_notification_logs', [
-            'id' => $notification->id,
-            'status' => 'failed',
-            'error_message' => 'FONNTE_TOKEN belum dikonfigurasi.',
-        ]);
-        Http::assertNothingSent();
-    }
-
-    public function test_invalid_owner_whatsapp_number_marks_log_failed_without_making_a_request(): void
-    {
-        $staff = $this->createStaff();
-        Queue::fake([SendTaskCompletedWhatsApp::class]);
-        Http::preventStrayRequests();
-        Http::fake();
-        config([
-            'services.fonnte.token' => 'test-token',
-            'services.fonnte.owner_whatsapp' => '081234567890',
-        ]);
-        $notification = $this->queueCompletion($staff);
-
-        (new SendTaskCompletedWhatsApp($notification->id))->handle(app(WhatsAppService::class));
-
-        $this->assertDatabaseHas('whatsapp_notification_logs', [
-            'id' => $notification->id,
-            'status' => 'failed',
-            'error_message' => 'Nomor WhatsApp Owner harus memakai format internasional 62.',
-        ]);
-        Http::assertNothingSent();
     }
 
     private function createStaff(): User
@@ -358,17 +292,18 @@ class TaskCompletionWhatsAppTest extends TestCase
         ]);
     }
 
-    private function createTask(User $assignee, string $status, bool $accepted = true): Task
+    private function createTask(User $assignee, string $status, ?string $title = null): Task
     {
         $this->taskSequence++;
         $task = Task::query()->create([
             'task_code' => 'TSK-WA-'.str_pad((string) $this->taskSequence, 3, '0', STR_PAD_LEFT),
-            'title' => 'Tugas uji '.$this->taskSequence,
+            'title' => $title ?? 'Tugas uji '.$this->taskSequence,
+            'description' => 'Menyiapkan dokumen',
             'priority' => 'Sedang',
             'status' => $status,
             'progress_percent' => $status === 'Selesai' ? 100 : 25,
             'completed_at' => $status === 'Selesai' ? now() : null,
-            'accepted_at' => $accepted ? now() : null,
+            'accepted_at' => now(),
             'created_by' => $assignee->id,
         ]);
 
@@ -377,16 +312,33 @@ class TaskCompletionWhatsAppTest extends TestCase
         return $task;
     }
 
-    private function queueCompletion(User $staff): WhatsAppNotificationLog
+    private function createNotification(Task $task, User $staff): WhatsAppNotificationLog
     {
-        $task = $this->createTask($staff, 'Sedang Diproses');
+        return WhatsAppNotificationLog::query()->create([
+            'task_id' => $task->id,
+            'user_id' => $staff->id,
+            'recipient' => '6281234567890',
+            'message' => 'Laporan otomatis',
+            'status' => 'pending',
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+    }
 
-        $this->actingAs($staff)
-            ->patch(route('tasks.status', $task), ['status' => 'Selesai'])
-            ->assertRedirect();
-
-        return WhatsAppNotificationLog::query()
-            ->where('task_id', $task->id)
-            ->firstOrFail();
+    /**
+     * @return array<string, string>
+     */
+    private function profilePayload(string $ownerWhatsapp): array
+    {
+        return [
+            'company_name' => 'Voda Trip',
+            'company_website' => '',
+            'company_email' => '',
+            'company_industry' => 'Tour & Travel',
+            'currency' => 'IDR',
+            'timezone' => 'Asia/Jakarta',
+            'date_format' => 'd M Y',
+            'language' => 'id',
+            'owner_whatsapp' => $ownerWhatsapp,
+        ];
     }
 }

@@ -22,17 +22,17 @@ class WhatsAppService
             ];
         }
 
-        if (preg_match('/^62\d{8,13}$/D', $recipient) !== 1) {
+        if (preg_match('/^[1-9][0-9]{7,14}$/D', $recipient) !== 1) {
             return [
                 'successful' => false,
                 'response' => null,
-                'error' => 'Nomor WhatsApp Owner harus memakai format internasional 62.',
+                'error' => 'Nomor WhatsApp Owner harus memakai format internasional tanpa tanda atau spasi.',
             ];
         }
 
         try {
             $response = Http::asForm()
-                ->withHeader('Authorization', $token)
+                ->withHeaders(['Authorization' => $token])
                 ->connectTimeout(5)
                 ->timeout(10)
                 ->post('https://api.fonnte.com/send', [

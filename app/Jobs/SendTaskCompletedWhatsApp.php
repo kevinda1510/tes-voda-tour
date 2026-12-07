@@ -6,6 +6,7 @@ use App\Models\WhatsAppNotificationLog;
 use App\Services\WhatsAppService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class SendTaskCompletedWhatsApp implements ShouldQueue
@@ -21,7 +22,6 @@ class SendTaskCompletedWhatsApp implements ShouldQueue
     public function handle(WhatsAppService $whatsAppService): void
     {
         $notification = WhatsAppNotificationLog::query()->find($this->notificationLogId);
-
         if (! $notification || $notification->status !== 'pending') {
             return;
         }
@@ -49,6 +49,13 @@ class SendTaskCompletedWhatsApp implements ShouldQueue
             'error_message' => $result['error'],
             'sent_at' => $result['successful'] ? now() : null,
         ])->save();
+
+        if (! $result['successful']) {
+            Log::warning('Fonnte task completion notification failed.', [
+                'notification_log_id' => $notification->id,
+                'error' => $result['error'],
+            ]);
+        }
     }
 
     public function failed(?Throwable $exception): void
@@ -61,5 +68,10 @@ class SendTaskCompletedWhatsApp implements ShouldQueue
                 'error_message' => 'Antrian notifikasi WhatsApp gagal diproses.',
                 'updated_at' => now(),
             ]);
+
+        Log::error('Fonnte task completion queue job failed.', [
+            'notification_log_id' => $this->notificationLogId,
+            'exception' => $exception?->getMessage(),
+        ]);
     }
 }

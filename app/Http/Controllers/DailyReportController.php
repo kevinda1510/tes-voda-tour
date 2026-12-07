@@ -20,8 +20,7 @@ class DailyReportController extends Controller
     public function __construct(
         private readonly ActivityLogService $activityLogService,
         private readonly ReportExportService $reportExportService
-    ) {
-    }
+    ) {}
 
     public function index(Request $request): View
     {
@@ -82,7 +81,9 @@ class DailyReportController extends Controller
 
         $teamUsers = User::query()->where('is_active', true)->orderBy('name')->get();
         $tasks = Task::query()
-            ->when($user->isStaff(), static fn ($q) => $q->whereHas('assignees', static fn ($aq) => $aq->where('users.id', $user->id)))
+            ->when($user->isStaff(), static fn ($q) => $q->whereHas('assignees', static fn ($aq) => $aq
+                ->where('users.id', $user->id)
+                ->where('task_assignments.is_primary', true)))
             ->orderByDesc('id')
             ->get();
 
@@ -126,6 +127,19 @@ class DailyReportController extends Controller
             'due_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string'],
         ]);
+
+        if ($user->isStaff() && ! empty($validated['task_id'])) {
+            $isPrimaryAssignee = Task::query()
+                ->whereKey($validated['task_id'])
+                ->whereHas('assignees', static fn ($query) => $query
+                    ->where('users.id', $user->id)
+                    ->where('task_assignments.is_primary', true))
+                ->exists();
+
+            if (! $isPrimaryAssignee) {
+                abort(403, 'Anda hanya dapat melaporkan tugas yang ditugaskan kepada Anda.');
+            }
+        }
 
         $targetUserId = ($canViewAll && ! empty($validated['user_id'])) ? (int) $validated['user_id'] : $user->id;
         $isOnTime = empty($validated['due_date']) || Carbon::parse($validated['report_date'])->lte(Carbon::parse($validated['due_date']));

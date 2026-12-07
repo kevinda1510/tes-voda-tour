@@ -35,7 +35,9 @@ class TaskController extends Controller
 
         $baseQuery = Task::query()->with(['assignees', 'job']);
         if ($user->isStaff()) {
-            $baseQuery->whereHas('assignees', static fn ($q) => $q->where('users.id', $user->id));
+            $baseQuery->whereHas('assignees', static fn ($q) => $q
+                ->where('users.id', $user->id)
+                ->where('task_assignments.is_primary', true));
         }
 
         $allForStats = (clone $baseQuery)->where('is_archived', false)->get();
@@ -53,7 +55,9 @@ class TaskController extends Controller
         } else {
             $query->where('is_archived', false);
             if ($tab === 'mine') {
-                $query->whereHas('assignees', static fn ($q) => $q->where('users.id', $user->id));
+                $query->whereHas('assignees', static fn ($q) => $q
+                    ->where('users.id', $user->id)
+                    ->where('task_assignments.is_primary', true));
             }
         }
 
@@ -81,18 +85,21 @@ class TaskController extends Controller
             ->orderBy('due_date')
             ->get();
 
-        $teamMembers = User::query()
-            ->with(['assignedTasks' => static fn ($q) => $q->where('is_archived', false)])
-            ->where('is_active', true)
-            ->whereHas('role', static fn ($query) => $query->where('slug', 'staff'))
-            ->orderBy('name')
-            ->get();
+        $teamMembers = $user->isStaff()
+            ? collect()
+            : User::query()
+                ->with(['assignedTasks' => static fn ($q) => $q->where('is_archived', false)])
+                ->where('is_active', true)
+                ->whereHas('role', static fn ($query) => $query->where('slug', 'staff'))
+                ->orderBy('name')
+                ->get();
 
         return view('tasks.index', [
             'tasks' => $tasks,
             'stats' => $stats,
             'tab' => $tab,
             'viewMode' => $viewMode,
+            'isStaff' => $user->isStaff(),
             'teamMembers' => $teamMembers,
             'filters' => [
                 'search' => $search,
@@ -155,7 +162,10 @@ class TaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $isAssigned = $task->assignees()->where('users.id', $user->id)->exists();
+        $isAssigned = $task->assignees()
+            ->where('users.id', $user->id)
+            ->wherePivot('is_primary', true)
+            ->exists();
 
         if (! $user->isStaff() || ! $isAssigned || $task->is_archived) {
             abort(403, 'Hanya karyawan yang ditugaskan yang dapat menerima request ini.');
@@ -251,7 +261,10 @@ class TaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $isAssigned = $task->assignees()->where('users.id', $user->id)->exists();
+        $isAssigned = $task->assignees()
+            ->where('users.id', $user->id)
+            ->wherePivot('is_primary', true)
+            ->exists();
 
         if (! $user->isStaff() || ! $isAssigned || $task->accepted_at === null || $task->is_archived) {
             abort(403, 'Anda tidak berhak mengubah status tugas ini.');
@@ -261,9 +274,14 @@ class TaskController extends Controller
             'status' => ['required', Rule::in(Task::STATUSES)],
         ]);
 
-        $task = DB::transaction(function () use ($task, $user, $validated): Task {
+        $notificationError = null;
+        $completedTransition = false;
+        $task = DB::transaction(function () use ($task, $user, $validated, &$notificationError, &$completedTransition): Task {
             $task = Task::query()->lockForUpdate()->findOrFail($task->id);
-            $isAssigned = $task->assignees()->whereKey($user->id)->exists();
+            $isAssigned = $task->assignees()
+                ->whereKey($user->id)
+                ->wherePivot('is_primary', true)
+                ->exists();
 
             if (! $user->isStaff() || ! $isAssigned || $task->accepted_at === null || $task->is_archived) {
                 abort(403, 'Anda tidak berhak mengubah status tugas ini.');
@@ -283,6 +301,12 @@ class TaskController extends Controller
                 'completed_at' => $newStatus === 'Selesai' ? ($task->completed_at ?? now()) : null,
             ]);
 
+            $completedTransition = $oldStatus !== 'Selesai' && $newStatus === 'Selesai';
+            if ($completedTransition) {
+                $notificationError = $this->taskCompletionNotificationService
+                    ->queueIfEligible($task, $user, $oldStatus);
+            }
+
             $this->activityLogService->log(
                 'task_status_updated',
                 'Tugas Request',
@@ -292,8 +316,6 @@ class TaskController extends Controller
                 ['status' => $newStatus]
             );
 
-            $this->taskCompletionNotificationService->queueIfEligible($task, $user, $oldStatus);
-
             return $task;
         });
 
@@ -301,7 +323,21 @@ class TaskController extends Controller
             return response()->json([
                 'status' => 'ok',
                 'task' => $task->fresh(),
+                'whatsapp_notification' => $completedTransition
+                    ? ($notificationError === null ? 'queued' : 'not_queued')
+                    : null,
+                'notification_error' => $notificationError,
             ]);
+        }
+
+        if ($completedTransition && $notificationError !== null) {
+            return back()
+                ->with('success', 'Status tugas diperbarui.')
+                ->with('warning', $notificationError);
+        }
+
+        if ($completedTransition) {
+            return back()->with('success', 'Status diperbarui. Laporan WhatsApp masuk antrean pengiriman otomatis.');
         }
 
         return back()->with('success', 'Status tugas diperbarui.');

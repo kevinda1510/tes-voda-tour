@@ -48,6 +48,7 @@ class SettingsController extends Controller
             'timezone' => ['required', 'string', 'max:60'],
             'date_format' => ['nullable', 'string', 'max:40'],
             'language' => ['required', 'string', 'max:60'],
+            'owner_whatsapp' => ['nullable', 'string', 'regex:/^[1-9][0-9]{7,14}$/'],
         ]);
 
         foreach ($validated as $k => $v) {

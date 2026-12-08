@@ -20,10 +20,17 @@ class OperationalExpenseController extends Controller
 
     public function index(Request $request): View
     {
-        $period = (string) $request->query('period', '2026-11');
+        $period = (string) $request->query('period', now()->format('Y-m'));
         $category = (string) $request->query('category', '');
         $search = trim((string) $request->query('search', ''));
         $bounds = Format::resolvePeriod($period);
+        $periodOptions = collect(['2026-11', '2026-12', now()->format('Y-m'), $bounds['period']])
+            ->filter(static fn (string $periodOption): bool => preg_match('/^\d{4}-\d{2}$/', $periodOption) === 1)
+            ->unique()
+            ->sortDesc()
+            ->mapWithKeys(static fn (string $periodOption): array => [
+                $periodOption => Format::resolvePeriod($periodOption)['label'],
+            ]);
 
         $baseQuery = OperationalExpense::query()
             ->with(['job.client', 'client'])
@@ -60,6 +67,7 @@ class OperationalExpenseController extends Controller
         return view('finance.operational-expenses', [
             'period' => $bounds['period'],
             'periodLabel' => $bounds['label'],
+            'periodOptions' => $periodOptions,
             'category' => $category,
             'search' => $search,
             'expenses' => $expenses,
@@ -113,7 +121,9 @@ class OperationalExpenseController extends Controller
 
         $this->activityLogService->log('expense_created', 'Biaya Operasional', "Pengeluaran dicatat: {$expense->name} (".Format::rupiah($amount).')', $expense);
 
-        return back()->with('success', 'Pengeluaran operasional berhasil dicatat.');
+        return redirect()
+            ->route('operational-expenses.index', ['period' => $expense->expense_date->format('Y-m')])
+            ->with('success', 'Pengeluaran operasional berhasil dicatat.');
     }
 
     public function update(Request $request, OperationalExpense $expense): RedirectResponse

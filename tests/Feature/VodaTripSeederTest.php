@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Job;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\VodaTripSeeder;
@@ -11,6 +12,39 @@ use Tests\TestCase;
 class VodaTripSeederTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_seeder_adds_sanitized_spreadsheet_style_leads_without_changing_november_revenue(): void
+    {
+        $this->seed(VodaTripSeeder::class);
+
+        $this->assertDatabaseHas('leads', [
+            'lead_code' => 'LD-2612-009',
+            'name' => 'Komunitas Jelajah Nusantara',
+            'whatsapp' => null,
+            'estimated_amount' => 0,
+            'status' => 'Penawaran',
+        ]);
+        $this->assertDatabaseHas('leads', [
+            'lead_code' => 'LD-2612-010',
+            'name' => 'Panitia Wisata Pesisir',
+            'whatsapp' => null,
+            'status' => 'Follow Up',
+        ]);
+        $this->assertDatabaseHas('leads', [
+            'lead_code' => 'LD-2612-011',
+            'name' => 'Perusahaan Kreatif',
+            'whatsapp' => null,
+            'status' => 'Leads Baru',
+        ]);
+
+        $this->assertSame(
+            73470000,
+            (int) Job::query()
+                ->whereYear('job_date', 2026)
+                ->whereMonth('job_date', 11)
+                ->sum('transaction_amount')
+        );
+    }
 
     public function test_seeder_creates_only_owner_and_employee_roles_and_assigns_accounts(): void
     {

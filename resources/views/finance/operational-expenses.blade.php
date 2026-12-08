@@ -41,8 +41,9 @@
                     @endforeach
                 </select>
                 <select name="period" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2">
-                    <option value="2026-11" @selected($period === '2026-11')>November 2026</option>
-                    <option value="2026-12" @selected($period === '2026-12')>Desember 2026</option>
+                    @foreach($periodOptions as $periodValue => $label)
+                        <option value="{{ $periodValue }}" @selected($period === $periodValue)>{{ $label }}</option>
+                    @endforeach
                     <option value="all" @selected($period === 'all')>Semua Periode</option>
                 </select>
                 <a href="{{ route('reports.excel', ['type' => 'operational', 'period' => $period]) }}" class="px-3.5 py-2 rounded-lg bg-[#F4F6F7] border border-[#E5E9ED] font-medium">Export ↓</a>
@@ -76,6 +77,11 @@
                                         <button type="button"
                                                 @click="openEdit(@js(["id" => $exp->id, "expense_date" => $exp->expense_date->format("Y-m-d"), "name" => $exp->name, "category" => $exp->category, "amount" => $exp->amount, "notes" => $exp->notes ?? ""]))"
                                                 class="text-[#28596B] font-semibold cursor-pointer">Koreksi</button>
+                                        <form method="POST" action="{{ route('operational-expenses.destroy', $exp) }}" class="inline" onsubmit="return confirm('Hapus catatan pengeluaran ini?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="text-xs font-semibold text-rose-600 hover:underline cursor-pointer">Hapus catatan</button>
+                                        </form>
                                     @endif
                                 </td>
                             </tr>

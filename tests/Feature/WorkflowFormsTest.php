@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Client;
 use App\Models\Job;
+use App\Models\OperationalExpense;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -54,6 +55,69 @@ class WorkflowFormsTest extends TestCase
             'job_id' => $job->id,
             'payment_stage' => 'DP pertama',
             'amount' => 250000,
+        ]);
+    }
+
+    public function test_operational_expense_is_saved_and_visible_in_its_month_after_creation(): void
+    {
+        $this->travelTo('2026-12-08 10:00:00');
+        $user = $this->createAdmin();
+
+        $this->actingAs($user)
+            ->from(route('operational-expenses.index', ['period' => '2026-11']))
+            ->post(route('operational-expenses.store'), [
+                'expense_date' => now()->toDateString(),
+                'name' => 'Bensin armada Desember',
+                'category' => 'Transportasi',
+                'amount' => '125000',
+            ])
+            ->assertRedirect(route('operational-expenses.index', ['period' => '2026-12']))
+            ->assertSessionHas('success', 'Pengeluaran operasional berhasil dicatat.');
+
+        $expense = OperationalExpense::query()
+            ->where('name', 'Bensin armada Desember')
+            ->firstOrFail();
+
+        $this->assertModelExists($expense);
+        $this->assertSame('2026-12-08', $expense->expense_date->toDateString());
+        $this->assertSame(125000, $expense->amount);
+        $this->assertSame('Transportasi', $expense->category);
+
+        $this->get(route('operational-expenses.index'))
+            ->assertOk()
+            ->assertSee('Bensin armada Desember')
+            ->assertSee('Desember 2026');
+    }
+
+    public function test_admin_can_delete_an_operational_expense_and_audit_the_action(): void
+    {
+        $user = $this->createAdmin();
+        $expense = OperationalExpense::query()->create([
+            'expense_code' => 'EXP-2612-9901',
+            'expense_date' => '2026-12-08',
+            'name' => 'Biaya parkir event',
+            'category' => 'Transportasi',
+            'amount' => 25000,
+            'recorded_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('operational-expenses.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSee(route('operational-expenses.destroy', $expense), false)
+            ->assertSee('Hapus catatan pengeluaran ini?');
+
+        $this->actingAs($user)
+            ->from(route('operational-expenses.index', ['period' => '2026-12']))
+            ->delete(route('operational-expenses.destroy', $expense))
+            ->assertRedirect(route('operational-expenses.index', ['period' => '2026-12']))
+            ->assertSessionHas('success', 'Catatan pengeluaran dihapus.');
+
+        $this->assertSoftDeleted('operational_expenses', ['id' => $expense->id]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'expense_deleted',
+            'subject_type' => OperationalExpense::class,
+            'subject_id' => $expense->id,
         ]);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DailyReport;
+use App\Models\Role;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\ActivityLogService;
@@ -28,16 +29,25 @@ class DailyReportController extends Controller
         $user = $request->user();
         $canViewAll = $user->hasPermission('reports.view_all');
 
-        $selectedUserId = $canViewAll ? $request->query('user_id') : (string) $user->id;
+        $teamUsers = User::query()
+            ->where('is_active', true)
+            ->whereHas('role', static fn ($query) => $query->where('slug', 'staff'))
+            ->orderBy('name')
+            ->get();
+        $requestedUserId = $request->query('user_id');
+        $selectedTeamUser = $canViewAll && is_numeric($requestedUserId)
+            ? $teamUsers->firstWhere('id', (int) $requestedUserId)
+            : null;
+        $selectedUserId = $canViewAll ? $selectedTeamUser?->id : $user->id;
         $taskType = $request->query('task_type');
         $startDate = $request->query('start_date');
         $endDate = $request->query('end_date');
 
         $query = DailyReport::query()->with(['user', 'task']);
-        if (! $canViewAll) {
+        if ($canViewAll) {
+            $query->whereIn('user_id', $selectedUserId ? [(int) $selectedUserId] : []);
+        } else {
             $query->where('user_id', $user->id);
-        } elseif (! empty($selectedUserId)) {
-            $query->where('user_id', $selectedUserId);
         }
 
         if (! empty($taskType)) {
@@ -59,10 +69,10 @@ class DailyReportController extends Controller
         for ($i = 6; $i >= 0; $i--) {
             $d = $anchor->copy()->subDays($i);
             $countQuery = DailyReport::query()->whereDate('report_date', $d->toDateString());
-            if (! $canViewAll) {
+            if ($canViewAll) {
+                $countQuery->whereIn('user_id', $selectedUserId ? [(int) $selectedUserId] : []);
+            } else {
                 $countQuery->where('user_id', $user->id);
-            } elseif (! empty($selectedUserId)) {
-                $countQuery->where('user_id', $selectedUserId);
             }
             $sevenDays[] = [
                 'date' => $d->toDateString(),
@@ -79,7 +89,6 @@ class DailyReportController extends Controller
             ? (int) round(($reports->where('is_on_time', true)->count() / $totalReports) * 100)
             : 100;
 
-        $teamUsers = User::query()->where('is_active', true)->orderBy('name')->get();
         $tasks = Task::query()
             ->when($user->isStaff(), static fn ($q) => $q->whereHas('assignees', static fn ($aq) => $aq
                 ->where('users.id', $user->id)
@@ -87,9 +96,9 @@ class DailyReportController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $selectedMemberName = $selectedUserId
-            ? ($teamUsers->firstWhere('id', (int) $selectedUserId)?->name ?? $user->name)
-            : 'SEMUA TIM';
+        $selectedMemberName = $canViewAll
+            ? ($selectedTeamUser?->name ?? 'PILIH KARYAWAN DULU')
+            : $user->name;
 
         return view('daily-reports.index', [
             'reports' => $reports,
@@ -116,10 +125,9 @@ class DailyReportController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $canViewAll = $user->hasPermission('reports.view_all');
+        abort_unless($user->isStaff(), 403, 'Hanya karyawan yang dapat mengisi laporan harian.');
 
         $validated = $request->validate([
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'task_id' => ['nullable', 'integer', 'exists:tasks,id'],
             'report_date' => ['required', 'date'],
             'task_type' => ['required', Rule::in(DailyReport::TYPES)],
@@ -141,11 +149,10 @@ class DailyReportController extends Controller
             }
         }
 
-        $targetUserId = ($canViewAll && ! empty($validated['user_id'])) ? (int) $validated['user_id'] : $user->id;
         $isOnTime = empty($validated['due_date']) || Carbon::parse($validated['report_date'])->lte(Carbon::parse($validated['due_date']));
 
         $report = DailyReport::query()->create([
-            'user_id' => $targetUserId,
+            'user_id' => $user->id,
             'task_id' => $validated['task_id'] ?? null,
             'report_date' => $validated['report_date'],
             'task_type' => $validated['task_type'],
@@ -164,7 +171,7 @@ class DailyReportController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        if (! $user->isAdmin() && (int) $dailyReport->user_id !== (int) $user->id) {
+        if (! $user->isStaff() || (int) $dailyReport->user_id !== (int) $user->id) {
             abort(403, 'Anda hanya dapat mengedit laporan milik Anda sendiri.');
         }
 
@@ -194,7 +201,7 @@ class DailyReportController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        if (! $user->isAdmin() && (int) $dailyReport->user_id !== (int) $user->id) {
+        if (! $user->isStaff() || (int) $dailyReport->user_id !== (int) $user->id) {
             abort(403, 'Anda tidak berhak menghapus laporan ini.');
         }
 
@@ -226,9 +233,24 @@ class DailyReportController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        if ($user->hasPermission('reports.view_all')) {
+            $staffRoleId = Role::query()->where('slug', 'staff')->value('id');
+            $validated = $request->validate([
+                'user_id' => [
+                    'required',
+                    'integer',
+                    Rule::exists('users', 'id')
+                        ->where('role_id', $staffRoleId)
+                        ->where('is_active', true),
+                ],
+            ]);
+            $selectedUserId = (int) $validated['user_id'];
+        } else {
+            $selectedUserId = $user->id;
+        }
 
         return [
-            'user_id' => $user->hasPermission('reports.view_all') ? $request->query('user_id') : $user->id,
+            'user_id' => $selectedUserId,
             'task_type' => $request->query('task_type'),
             'start_date' => $request->query('start_date'),
             'end_date' => $request->query('end_date'),

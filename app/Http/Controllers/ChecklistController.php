@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\DailyChecklist;
+use App\Models\Role;
 use App\Models\RoutineTask;
 use App\Models\User;
 use App\Services\ActivityLogService;
@@ -10,12 +11,14 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class ChecklistController extends Controller
 {
     public function __construct(private readonly ActivityLogService $activityLogService) {}
 
-    public function index(Request $request): \Illuminate\View\View
+    public function index(Request $request): View
     {
         /** @var User $user */
         $user = $request->user();
@@ -100,7 +103,11 @@ class ChecklistController extends Controller
         unset($mp);
 
         $overallPercent = $totalToday > 0 ? (int) round(($completedToday / $totalToday) * 100) : 0;
-        $teamUsers = User::query()->where('is_active', true)->orderBy('name')->get();
+        $teamUsers = User::query()
+            ->where('is_active', true)
+            ->whereHas('role', static fn ($query) => $query->where('slug', 'staff'))
+            ->orderBy('name')
+            ->get();
 
         return view('checklists.index', [
             'weekStart' => $weekStart,
@@ -124,12 +131,22 @@ class ChecklistController extends Controller
             abort(403, 'Hanya Owner yang dapat menambah tugas rutin.');
         }
 
+        $staffRoleId = Role::query()->where('slug', 'staff')->value('id');
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'user_id' => [
+                'required',
+                'integer',
+                Rule::exists('users', 'id')
+                    ->where('role_id', $staffRoleId)
+                    ->where('is_active', true),
+            ],
             'due_time' => ['required', 'string', 'max:30'],
             'active_days' => ['required', 'string', 'max:80'],
             'frequency' => ['nullable', 'string', 'max:40'],
+        ], [
+            'user_id.exists' => 'PIC harus merupakan karyawan aktif.',
         ]);
 
         $routine = RoutineTask::query()->create([
@@ -156,12 +173,20 @@ class ChecklistController extends Controller
         /** @var User $user */
         $user = $request->user();
         $validated = $request->validate([
-            'routine_task_id' => ['required', 'integer', 'exists:routine_tasks,id'],
+            'routine_task_id' => [
+                'required',
+                'integer',
+                Rule::exists('routine_tasks', 'id')->where('is_active', true),
+            ],
             'checklist_date' => ['required', 'date'],
         ]);
 
+        if (! $user->isStaff()) {
+            abort(403, 'Hanya karyawan yang dapat mencentang checklist.');
+        }
+
         $routine = RoutineTask::query()->findOrFail($validated['routine_task_id']);
-        if ($user->isStaff() && (int) $routine->user_id !== (int) $user->id) {
+        if ((int) $routine->user_id !== (int) $user->id) {
             abort(403, 'Anda hanya dapat mencentang checklist milik Anda sendiri.');
         }
 

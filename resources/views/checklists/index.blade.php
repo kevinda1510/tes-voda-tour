@@ -6,7 +6,13 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <div>
                 <h1 class="text-2xl sm:text-3xl font-bold text-[#12334F]">Checklist Harian</h1>
-                <p class="text-sm text-[#64748B] mt-1">Konsistensi kecil untuk hasil yang lebih besar.</p>
+                <p class="text-sm text-[#64748B] mt-1">
+                    @if(auth()->user()->isStaff())
+                        Centang rutinitas yang ditugaskan kepada Anda.
+                    @else
+                        Pantau progres tim; hanya karyawan PIC yang dapat mencentang tugasnya.
+                    @endif
+                </p>
             </div>
             @if(auth()->user()->hasPermission('checklists.manage'))
                 <button type="button" @click="addRoutineOpen = true"
@@ -43,7 +49,7 @@
                 <div>
                     <h2 class="text-base font-bold text-[#12334F]">Rutinitas tim</h2>
                     <p class="text-xs text-[#64748B]">
-                        {{ \App\Support\Format::dateId($weekStart, 'short_day') }} – {{ \App\Support\Format::dateId($weekEnd) }} · Klik checkbox untuk menyimpan ke database
+                        {{ \App\Support\Format::dateId($weekStart, 'short_day') }} – {{ \App\Support\Format::dateId($weekEnd) }}
                     </p>
                 </div>
                 <div class="flex items-center gap-2 text-xs">
@@ -95,13 +101,18 @@
                                         $entry = $entryMap[$routine->id.'|'.$day['date']] ?? null;
                                         $checked = $entry && $entry->is_completed;
                                         $isSelectedCol = $day['date'] === $selectedDate;
+                                        $canCheck = auth()->user()->isStaff() && (int) $routine->user_id === (int) auth()->id();
                                     @endphp
                                     <td class="py-3 px-2 text-center {{ $isSelectedCol ? 'bg-orange-50/70' : '' }}">
                                         <button type="button"
-                                                @click="toggleCheck({{ $routine->id }}, '{{ $day['date'] }}', $event)"
+                                                @if($canCheck)
+                                                    @click="toggleCheck({{ $routine->id }}, '{{ $day['date'] }}', $event)"
+                                                @else
+                                                    disabled
+                                                @endif
                                                 data-checked="{{ $checked ? '1' : '0' }}"
-                                                title="{{ $checked && $entry->completed_at ? 'Selesai '.$entry->completed_at->format('H:i') : 'Klik untuk tandai selesai' }}"
-                                                class="w-6 h-6 rounded-md inline-flex items-center justify-center border transition cursor-pointer {{ $checked ? ($isSelectedCol ? 'bg-[#D04A0A] border-[#D04A0A] text-white' : 'bg-[#12334F] border-[#12334F] text-white') : 'bg-white border-[#E5E9ED] hover:border-[#28596B]' }}">
+                                                title="{{ $canCheck ? ($checked && $entry->completed_at ? 'Selesai '.$entry->completed_at->format('H:i') : 'Klik untuk tandai selesai') : 'Hanya karyawan yang ditugaskan dapat mencentang' }}"
+                                                class="w-6 h-6 rounded-md inline-flex items-center justify-center border transition {{ $canCheck ? 'cursor-pointer' : 'cursor-not-allowed' }} {{ $checked ? ($isSelectedCol ? 'bg-[#D04A0A] border-[#D04A0A] text-white' : 'bg-[#12334F] border-[#12334F] text-white') : 'bg-white border-[#E5E9ED] hover:border-[#28596B]' }}">
                                             @if($checked)
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                                             @endif
@@ -121,7 +132,7 @@
 
         <div class="voda-card p-5">
             <div class="font-bold text-sm text-[#12334F]">Satu checklist, progres seluruh tim.</div>
-            <p class="text-xs text-[#64748B] mt-1">Centang atau batalkan rutinitas per tanggal. Histori hari sebelumnya tersimpan terpisah dan persentase tim dihitung otomatis.</p>
+            <p class="text-xs text-[#64748B] mt-1">Karyawan PIC mencentang rutinitasnya sendiri. Owner dapat melihat progres dan menambahkan rutinitas; histori dan persentase tim tersimpan otomatis.</p>
         </div>
 
         @if(auth()->user()->hasPermission('checklists.manage'))

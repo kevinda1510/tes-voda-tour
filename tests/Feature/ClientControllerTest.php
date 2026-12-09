@@ -40,5 +40,9 @@ class ClientControllerTest extends TestCase
             'client_id' => $client->id,
             'title' => 'Klien Tanpa Judul',
         ]);
+
+        $this->get(route('schedules.index', ['view' => 'day', 'date' => '2026-12-10']))
+            ->assertOk()
+            ->assertSee('Klien Tanpa Judul');
     }
 }

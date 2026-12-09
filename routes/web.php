@@ -49,7 +49,6 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::get('/laporan-harian/export/pdf', [DailyReportController::class, 'exportPdf'])->name('daily-reports.export.pdf');
 
     Route::get('/jadwal-pekerjaan', [ScheduleController::class, 'index'])->name('schedules.index');
-    Route::post('/jadwal-pekerjaan', [ScheduleController::class, 'store'])->name('schedules.store')->middleware('role:jobs.manage');
     Route::get('/jadwal-pekerjaan/{job}', [ScheduleController::class, 'show'])->name('schedules.show');
 
     // Client Management

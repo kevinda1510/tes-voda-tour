@@ -161,27 +161,24 @@ class WorkflowFormsTest extends TestCase
         ]);
     }
 
-    public function test_schedule_succeeds_when_optional_city_is_omitted(): void
+    public function test_schedule_page_directs_users_to_client_database_for_job_dates(): void
     {
         $user = $this->createAdmin();
 
         $this->actingAs($user)
-            ->from(route('schedules.index'))
-            ->post(route('schedules.store'), [
-                'client_name' => 'Klien Jadwal',
-                'title' => 'Pekerjaan tanpa kota',
-                'job_type' => 'Dokumentasi Gathering',
-                'job_date' => '2026-12-10',
-                'preparation_status' => 'Belum Disiapkan',
-            ])
-            ->assertRedirect(route('schedules.index'));
+            ->get(route('schedules.index'))
+            ->assertOk()
+            ->assertSee('Tanggal pekerjaan diatur dari menu Database Klien.')
+            ->assertDontSee('Jadwalkan pekerjaan');
+    }
 
-        $client = Client::query()->where('name', 'Klien Jadwal')->firstOrFail();
-        $this->assertDatabaseHas('jobs', [
-            'client_id' => $client->id,
-            'title' => 'Pekerjaan tanpa kota',
-            'location' => null,
-        ]);
+    public function test_jobs_cannot_be_created_from_schedule_page(): void
+    {
+        $user = $this->createAdmin();
+
+        $this->actingAs($user)
+            ->post('/jadwal-pekerjaan')
+            ->assertMethodNotAllowed();
     }
 
     public function test_team_member_creation_requires_an_initial_password(): void

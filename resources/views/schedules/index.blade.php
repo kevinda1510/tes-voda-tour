@@ -1,6 +1,5 @@
 <x-layouts.app title="Jadwal Pekerjaan" breadcrumb="Jadwal Pekerjaan">
     <div x-data="{
-        scheduleOpen: false,
         detailOpen: false,
         detail: { title: '', job_date_label: '', time_range: '', city: '', crew: '', preparation_status: '', needs_detail: '' },
         openDetail(item) {
@@ -11,14 +10,8 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <div>
                 <h1 class="text-2xl sm:text-3xl font-bold text-[#12334F]">Jadwal Pekerjaan</h1>
-                <p class="text-sm text-[#64748B] mt-1">Semua agenda dan kesiapan tim dalam satu kalender.</p>
+                <p class="text-sm text-[#64748B] mt-1">Tanggal pekerjaan diatur dari menu Database Klien. Kalender ini hanya menampilkan agenda.</p>
             </div>
-            @if(auth()->user()->hasPermission('jobs.manage'))
-                <button type="button" @click="scheduleOpen = true"
-                        class="px-4 py-2.5 rounded-lg bg-[#D04A0A] hover:bg-[#B93E08] text-white text-sm font-semibold transition cursor-pointer">
-                    + Jadwalkan pekerjaan
-                </button>
-            @endif
         </div>
 
         {{-- Conflict & Readiness Alerts --}}
@@ -188,78 +181,6 @@
                 @endforelse
             </div>
         </div>
-
-        {{-- Modal: Jadwalkan Pekerjaan --}}
-        @if(auth()->user()->hasPermission('jobs.manage'))
-            <x-modal name="scheduleOpen" title="Jadwalkan pekerjaan">
-                <form method="POST" action="{{ route('schedules.store') }}" class="space-y-4">
-                    @csrf
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Klien</label>
-                            <input type="text" name="client_name" required placeholder="PT Langit Indonesia" list="schedule-clients" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                            <datalist id="schedule-clients">
-                                @foreach($clients as $c)
-                                    <option value="{{ $c->name }}"></option>
-                                @endforeach
-                            </datalist>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Nama agenda / pekerjaan</label>
-                            <input type="text" name="title" required placeholder="Gathering PT Langit Indonesia" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Jenis pekerjaan</label>
-                            <select name="job_type" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                                @foreach(\App\Models\Job::TYPES as $type)
-                                    <option value="{{ $type }}">{{ $type }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Tanggal</label>
-                            <input type="date" name="job_date" required value="{{ now()->toDateString() }}" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Jam mulai</label>
-                            <input type="time" name="start_time" value="08:00" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Jam selesai</label>
-                            <input type="time" name="end_time" value="17:00" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Lokasi / Kota</label>
-                            <input type="text" name="city" placeholder="Bandung" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Status persiapan</label>
-                            <select name="preparation_status" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                                @foreach(\App\Models\Job::PREPARATION_STATUSES as $ps)
-                                    <option value="{{ $ps }}">{{ $ps }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Kru bertugas</label>
-                            <select name="crew_member_ids[]" multiple class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm h-20">
-                                @foreach($crewMembers as $cm)
-                                    <option value="{{ $cm->id }}">{{ $cm->name }} ({{ $cm->default_position }})</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-medium text-[#64748B] mb-1">Catatan editing</label>
-                            <input type="text" name="editing_notes" placeholder="Preview H+3" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                        </div>
-                    </div>
-                    <div class="flex justify-end gap-3 pt-4 border-t border-[#E5E9ED]">
-                        <button type="button" @click="scheduleOpen = false" class="px-5 py-2.5 rounded-lg bg-[#F4F6F7] text-sm font-medium text-[#64748B]">Batal</button>
-                        <button type="submit" class="px-6 py-2.5 rounded-lg bg-[#D04A0A] hover:bg-[#B93E08] text-white text-sm font-semibold cursor-pointer">Simpan</button>
-                    </div>
-                </form>
-            </x-modal>
-        @endif
 
         {{-- Modal: Detail Jadwal (matches Figma pages 116-131) --}}
         <div x-show="detailOpen" x-transition.opacity x-cloak class="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4">

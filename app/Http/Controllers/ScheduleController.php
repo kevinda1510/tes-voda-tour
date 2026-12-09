@@ -2,25 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Client;
-use App\Models\CrewMember;
 use App\Models\Job;
-use App\Models\JobCrew;
-use App\Models\JobStatusHistory;
 use App\Models\User;
-use App\Services\ActivityLogService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class ScheduleController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService) {}
-
     public function index(Request $request): View
     {
         /** @var User $user */
@@ -113,9 +103,6 @@ class ScheduleController extends Controller
             ->limit(5)
             ->get();
 
-        $clients = Client::query()->orderBy('name')->get();
-        $crewMembers = CrewMember::query()->where('is_active', true)->orderBy('name')->get();
-
         return view('schedules.index', [
             'viewMode' => $viewMode,
             'anchor' => $anchor,
@@ -125,98 +112,7 @@ class ScheduleController extends Controller
             'conflicts' => $conflicts,
             'unpreparedJobs' => $unpreparedJobs,
             'upcomingJobs' => $upcomingJobs,
-            'clients' => $clients,
-            'crewMembers' => $crewMembers,
         ]);
-    }
-
-    public function store(Request $request): RedirectResponse
-    {
-        if (! $request->user()->hasPermission('jobs.manage')) {
-            abort(403, 'Hanya Owner yang dapat menjadwalkan pekerjaan.');
-        }
-
-        $validated = $request->validate([
-            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
-            'client_name' => ['required_without:client_id', 'nullable', 'string', 'max:255'],
-            'title' => ['required', 'string', 'max:255'],
-            'job_type' => ['required', Rule::in(Job::TYPES)],
-            'job_date' => ['required', 'date'],
-            'start_time' => ['nullable', 'string'],
-            'end_time' => ['nullable', 'string'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'location' => ['nullable', 'string', 'max:255'],
-            'crew_member_ids' => ['nullable', 'array'],
-            'crew_member_ids.*' => ['integer', 'exists:crew_members,id'],
-            'preparation_status' => ['required', Rule::in(Job::PREPARATION_STATUSES)],
-            'editing_notes' => ['nullable', 'string'],
-            'needs_detail' => ['nullable', 'string'],
-        ]);
-
-        $job = DB::transaction(function () use ($validated, $request): Job {
-            if (! empty($validated['client_id'])) {
-                $client = Client::query()->findOrFail($validated['client_id']);
-            } else {
-                $clientName = trim((string) $validated['client_name']);
-                $client = Client::query()->whereRaw('LOWER(name) = ?', [strtolower($clientName)])->first();
-                if (! $client) {
-                    $seq = (int) Client::withTrashed()->max('id') + 1;
-                    $client = Client::query()->create([
-                        'client_code' => 'CL-'.now()->format('ym').'-'.str_pad((string) $seq, 3, '0', STR_PAD_LEFT),
-                        'name' => $clientName,
-                        'city' => $validated['city'] ?? null,
-                    ]);
-                }
-            }
-
-            $jobSeq = (int) Job::withTrashed()->max('id') + 1;
-            $dateCode = Carbon::parse($validated['job_date'])->format('ym');
-            $job = Job::query()->create([
-                'job_code' => 'VT-'.$dateCode.'-'.str_pad((string) $jobSeq, 3, '0', STR_PAD_LEFT),
-                'client_id' => $client->id,
-                'title' => $validated['title'],
-                'job_type' => $validated['job_type'],
-                'job_date' => $validated['job_date'],
-                'start_time' => $validated['start_time'] ?? '08:00',
-                'end_time' => $validated['end_time'] ?? '17:00',
-                'city' => $validated['city'] ?? null,
-                'location' => $validated['location'] ?? (! empty($validated['city']) ? 'Venue '.$validated['city'] : null),
-                'needs_detail' => $validated['needs_detail'] ?? 'Dokumentasi & koordinasi tim.',
-                'transaction_amount' => 0,
-                'status' => 'Terjadwal',
-                'preparation_status' => $validated['preparation_status'],
-                'editing_notes' => $validated['editing_notes'] ?? null,
-                'created_by' => $request->user()->id,
-            ]);
-
-            JobStatusHistory::query()->create([
-                'job_id' => $job->id,
-                'user_id' => $request->user()->id,
-                'from_status' => null,
-                'to_status' => 'Terjadwal',
-                'notes' => 'Dijadwalkan melalui kalender pekerjaan',
-            ]);
-
-            foreach ($validated['crew_member_ids'] ?? [] as $crewId) {
-                $crew = CrewMember::query()->find($crewId);
-                if ($crew) {
-                    JobCrew::query()->create([
-                        'job_id' => $job->id,
-                        'crew_member_id' => $crew->id,
-                        'position' => $crew->default_position,
-                        'fee' => 0,
-                        'assigned_date' => $job->job_date->toDateString(),
-                        'payment_status' => 'Belum Dibayar',
-                    ]);
-                }
-            }
-
-            $this->activityLogService->log('job_scheduled', 'Jadwal Pekerjaan', "Jadwal baru: {$job->title}", $job);
-
-            return $job;
-        });
-
-        return back()->with('success', "Jadwal pekerjaan {$job->title} berhasil disimpan.");
     }
 
     public function show(Job $job): JsonResponse

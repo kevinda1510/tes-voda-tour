@@ -122,11 +122,26 @@ class Job extends Model
 
     public function remainingBalance(): int
     {
+        if ($this->status === 'Dibatalkan') {
+            return 0;
+        }
+
         return max(0, (int) $this->transaction_amount - $this->totalPaid());
+    }
+
+    public function effectiveRevenue(): int
+    {
+        return $this->status === 'Dibatalkan'
+            ? $this->totalPaid()
+            : (int) $this->transaction_amount;
     }
 
     public function paymentStatus(): string
     {
+        if ($this->status === 'Dibatalkan') {
+            return 'Dibatalkan';
+        }
+
         $paid = $this->totalPaid();
         $total = (int) $this->transaction_amount;
 
@@ -171,7 +186,7 @@ class Job extends Model
     public function netProfit(): int
     {
         if ($this->status === 'Dibatalkan') {
-            return 0;
+            return max(0, $this->totalPaid() - $this->totalCost());
         }
 
         return (int) $this->transaction_amount - $this->totalCost();
@@ -179,11 +194,15 @@ class Job extends Model
 
     public function profitMargin(): float
     {
-        if ($this->status === 'Dibatalkan' || (int) $this->transaction_amount <= 0) {
+        $baseAmount = $this->status === 'Dibatalkan'
+            ? $this->totalPaid()
+            : (int) $this->transaction_amount;
+
+        if ($baseAmount <= 0) {
             return 0.0;
         }
 
-        return round(($this->netProfit() / (int) $this->transaction_amount) * 100, 2);
+        return round(($this->netProfit() / $baseAmount) * 100, 2);
     }
 
     public function crewNamesSummary(): string

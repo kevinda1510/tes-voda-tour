@@ -131,7 +131,8 @@
                             @php
                                 $rem = $job->remainingBalance();
                             @endphp
-                            <tr @click="openDetail({{ $job->id }})" class="hover:bg-[#F4F6F7] cursor-pointer transition">
+                            <tr @click="openDetail({{ $job->id }})"
+                                class="{{ $job->status === 'Dibatalkan' ? 'bg-rose-50 border-l-4 border-l-rose-600 text-rose-800' : 'hover:bg-[#F4F6F7]' }} cursor-pointer transition">
                                 <td class="py-3.5 pr-3 text-[#64748B]">{{ str_pad((string)($idx + 1), 2, '0', STR_PAD_LEFT) }}</td>
                                 <td class="py-3.5 px-3">
                                     <div class="font-semibold text-[#172B3A]">{{ $job->client?->name }}</div>
@@ -224,6 +225,14 @@
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Sudah dibayar (Rp)</label>
                         <input type="text" name="paid_amount" placeholder="0" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                         <p class="mt-1 text-[11px] text-[#64748B]">Kosongkan atau isi 0 jika belum ada pembayaran.</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#64748B] mb-1">Biaya kru (Rp)</label>
+                        <input type="text" name="crew_cost" placeholder="0" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#64748B] mb-1">Biaya lain-lain (Rp)</label>
+                        <input type="text" name="operational_cost" placeholder="0" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Kota / lokasi</label>
@@ -372,6 +381,14 @@
                         <input type="text" name="paid_amount" x-model="editForm.paid_amount" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
                     <div>
+                        <label class="block text-xs font-medium text-[#64748B] mb-1">Biaya kru (Rp)</label>
+                        <input type="text" name="crew_cost" x-model="editForm.crew_cost" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#64748B] mb-1">Biaya lain-lain (Rp)</label>
+                        <input type="text" name="operational_cost" x-model="editForm.operational_cost" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                    </div>
+                    <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Kota</label>
                         <input type="text" name="city" x-model="editForm.city" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
@@ -473,7 +490,7 @@
                     detailData: {},
                     importPreview: null,
                     skipInvalid: false,
-                    editForm: { job_id: null, name: '', whatsapp: '', job_type: '', job_date: '', transaction_amount: '', paid_amount: '', city: '', status: '', preparation_status: '', cancellation_reason: '' },
+                    editForm: { job_id: null, name: '', whatsapp: '', job_type: '', job_date: '', transaction_amount: '', paid_amount: '', crew_cost: '', operational_cost: '', city: '', status: '', preparation_status: '', cancellation_reason: '' },
                     formatRp(val) {
                         return 'Rp' + Number(val || 0).toLocaleString('id-ID');
                     },
@@ -494,6 +511,8 @@
                             job_date: this.detailData.job.job_date,
                             transaction_amount: String(this.detailData.job.transaction_amount),
                             paid_amount: String(this.detailData.job.total_paid),
+                            crew_cost: String(this.detailData.job.crew_cost),
+                            operational_cost: String(this.detailData.job.operational_cost),
                             city: this.detailData.job.city === '-' ? '' : this.detailData.job.city,
                             status: this.detailData.job.status,
                             preparation_status: this.detailData.job.preparation_status,

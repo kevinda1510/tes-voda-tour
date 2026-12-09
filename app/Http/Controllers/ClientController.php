@@ -7,6 +7,7 @@ use App\Models\CrewMember;
 use App\Models\Job;
 use App\Models\JobCrew;
 use App\Models\JobStatusHistory;
+use App\Models\OperationalExpense;
 use App\Models\Payment;
 use App\Services\ActivityLogService;
 use App\Services\ClientImportService;
@@ -46,11 +47,10 @@ class ClientController extends Controller
 
         $jobsQuery = Job::query()
             ->with(['payments', 'crewAssignments.crewMember', 'operationalExpenses'])
-            ->where('status', '!=', 'Dibatalkan')
             ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
                 $q->whereBetween('job_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]);
             })
-            ->when($tab === 'active', static fn (Builder $q) => $q->where('status', '!=', 'Selesai'))
+            ->when($tab === 'active', static fn (Builder $q) => $q->whereNotIn('status', ['Selesai', 'Dibatalkan']))
             ->when($tab === 'completed', static fn (Builder $q) => $q->where('status', 'Selesai'))
             ->when($status !== '', static fn (Builder $q) => $q->where('status', $status))
             ->when($search !== '', static function (Builder $q) use ($search): void {
@@ -103,6 +103,8 @@ class ClientController extends Controller
             'needs_detail' => ['nullable', 'string'],
             'transaction_amount' => ['required', 'string'],
             'paid_amount' => ['nullable', 'string'],
+            'crew_cost' => ['nullable', 'string'],
+            'operational_cost' => ['nullable', 'string'],
             'status' => ['required', Rule::in(Job::STATUSES)],
             'preparation_status' => ['nullable', Rule::in(Job::PREPARATION_STATUSES)],
             'crew_names' => ['nullable', 'string', 'max:500'],
@@ -134,6 +136,8 @@ class ClientController extends Controller
             $dateCode = Carbon::parse($validated['job_date'])->format('ym');
             $amount = Format::parseCurrency($validated['transaction_amount']);
             $paidAmount = Format::parseCurrency($validated['paid_amount'] ?? 0);
+            $crewCost = Format::parseCurrency($validated['crew_cost'] ?? 0);
+            $operationalCost = Format::parseCurrency($validated['operational_cost'] ?? 0);
             if ($paidAmount > $amount) {
                 throw ValidationException::withMessages([
                     'paid_amount' => 'Sudah dibayar tidak boleh melebihi nominal transaksi.',
@@ -204,6 +208,30 @@ class ClientController extends Controller
                     'fee' => 0,
                     'assigned_date' => $job->job_date->toDateString(),
                     'payment_status' => 'Belum Dibayar',
+                ]);
+            }
+
+            $crewAssignments = JobCrew::query()->where('job_id', $job->id)->get();
+            if ($crewCost > 0 && $crewAssignments->isNotEmpty()) {
+                $baseFee = intdiv($crewCost, $crewAssignments->count());
+                $remainder = $crewCost - ($baseFee * $crewAssignments->count());
+                foreach ($crewAssignments->values() as $index => $assignment) {
+                    $assignment->update(['fee' => $baseFee + ($index === $crewAssignments->count() - 1 ? $remainder : 0)]);
+                }
+            }
+
+            if ($operationalCost > 0) {
+                $expenseSeq = (int) OperationalExpense::withTrashed()->max('id') + 1;
+                OperationalExpense::query()->create([
+                    'expense_code' => 'EXP-'.now()->format('ym').'-'.str_pad((string) $expenseSeq, 4, '0', STR_PAD_LEFT),
+                    'job_id' => $job->id,
+                    'client_id' => $client->id,
+                    'expense_date' => $job->job_date,
+                    'name' => 'Biaya lain-lain '.$job->job_code,
+                    'category' => 'Operasional Lainnya',
+                    'amount' => $operationalCost,
+                    'notes' => 'Dicatat saat menambah klien/pekerjaan',
+                    'recorded_by' => $request->user()->id,
                 ]);
             }
 
@@ -299,6 +327,8 @@ class ClientController extends Controller
             'job_date' => ['required', 'date'],
             'transaction_amount' => ['required', 'string'],
             'paid_amount' => ['nullable', 'string'],
+            'crew_cost' => ['nullable', 'string'],
+            'operational_cost' => ['nullable', 'string'],
             'city' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
             'needs_detail' => ['nullable', 'string'],
@@ -315,6 +345,12 @@ class ClientController extends Controller
             $paidAmount = array_key_exists('paid_amount', $validated)
                 ? Format::parseCurrency($validated['paid_amount'])
                 : $job->totalPaid();
+            $crewCost = array_key_exists('crew_cost', $validated)
+                ? Format::parseCurrency($validated['crew_cost'])
+                : $job->totalCrewCost();
+            $operationalCost = array_key_exists('operational_cost', $validated)
+                ? Format::parseCurrency($validated['operational_cost'])
+                : $job->totalOperationalCost();
 
             if ($paidAmount > $transactionAmount) {
                 throw ValidationException::withMessages([
@@ -394,6 +430,53 @@ class ClientController extends Controller
                     } else {
                         $payment->update(['amount' => (int) $payment->amount - $excessToRemove]);
                         $excessToRemove = 0;
+                    }
+                }
+
+                $crewAssignments = $job->crewAssignments()->get();
+                if ($crewAssignments->isNotEmpty()) {
+                    $baseFee = intdiv($crewCost, $crewAssignments->count());
+                    $remainder = $crewCost - ($baseFee * $crewAssignments->count());
+                    foreach ($crewAssignments->values() as $index => $assignment) {
+                        $assignment->update([
+                            'fee' => $baseFee + ($index === $crewAssignments->count() - 1 ? $remainder : 0),
+                        ]);
+                    }
+                }
+
+                $systemExpenseName = 'Biaya lain-lain '.$job->job_code;
+                $systemExpenses = $job->operationalExpenses()
+                    ->withTrashed()
+                    ->where('name', $systemExpenseName)
+                    ->get();
+
+                if ($operationalCost > 0) {
+                    $systemExpense = $systemExpenses->first();
+                    if ($systemExpense) {
+                        $systemExpense->restore();
+                        $systemExpense->update([
+                            'expense_date' => $job->job_date,
+                            'amount' => $operationalCost,
+                            'client_id' => $job->client_id,
+                            'category' => 'Operasional Lainnya',
+                        ]);
+                    } else {
+                        $expenseSeq = (int) OperationalExpense::withTrashed()->max('id') + 1;
+                        OperationalExpense::query()->create([
+                            'expense_code' => 'EXP-'.now()->format('ym').'-'.str_pad((string) $expenseSeq, 4, '0', STR_PAD_LEFT),
+                            'job_id' => $job->id,
+                            'client_id' => $job->client_id,
+                            'expense_date' => $job->job_date,
+                            'name' => $systemExpenseName,
+                            'category' => 'Operasional Lainnya',
+                            'amount' => $operationalCost,
+                            'notes' => 'Dicatat melalui Database Klien',
+                            'recorded_by' => $request->user()->id,
+                        ]);
+                    }
+                } else {
+                    foreach ($systemExpenses as $systemExpense) {
+                        $systemExpense->delete();
                     }
                 }
             }

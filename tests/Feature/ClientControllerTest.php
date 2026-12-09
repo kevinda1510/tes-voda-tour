@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\CrewMember;
 use App\Models\Job;
 use App\Models\JobCrew;
+use App\Models\OperationalExpense;
+use App\Models\Payment;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\FinanceService;
@@ -179,6 +182,129 @@ class ClientControllerTest extends TestCase
             'payment_stage' => 'DP pertama',
             'verification_status' => 'Terverifikasi',
         ]);
+    }
+
+    public function test_client_costs_are_saved_and_linked_to_crew_and_operational_expenses(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('clients.store'), [
+                'name' => 'Klien Biaya',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '18000000',
+                'crew_names' => 'Fadly, Adinda',
+                'crew_cost' => '3000000',
+                'operational_cost' => '750000',
+                'status' => 'Penawaran',
+            ])
+            ->assertRedirect(route('clients.index', ['period' => '2026-12']));
+
+        $job = Job::query()->whereHas('client', fn ($query) => $query->where('name', 'Klien Biaya'))->firstOrFail();
+
+        $this->assertSame(3000000, $job->totalCrewCost());
+        $this->assertSame(750000, $job->totalOperationalCost());
+        $this->assertDatabaseHas('operational_expenses', [
+            'job_id' => $job->id,
+            'client_id' => $job->client_id,
+            'amount' => 750000,
+        ]);
+
+        $this->get(route('crew-costs.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Rp3.000.000');
+
+        $this->get(route('operational-expenses.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Rp750.000');
+    }
+
+    public function test_cancelled_job_keeps_paid_amount_in_revenue_and_has_no_receivable(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-CANCEL-001',
+            'name' => 'Klien Batal',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-CANCEL-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Batal',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 1000000,
+            'status' => 'Dibatalkan',
+            'preparation_status' => 'Belum Disiapkan',
+        ]);
+        Payment::query()->create([
+            'payment_code' => 'PAY-CANCEL-001',
+            'job_id' => $job->id,
+            'client_id' => $client->id,
+            'payment_date' => '2026-12-10',
+            'amount' => 500000,
+            'payment_stage' => 'DP pertama',
+            'method' => 'Transfer Bank',
+            'verification_status' => 'Terverifikasi',
+            'recorded_by' => $user->id,
+        ]);
+
+        $crew = CrewMember::query()->create([
+            'name' => 'Kru Pembatalan',
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+        JobCrew::query()->create([
+            'job_id' => $job->id,
+            'crew_member_id' => $crew->id,
+            'position' => 'FG',
+            'fee' => 100000,
+            'assigned_date' => '2026-12-10',
+            'payment_status' => 'Belum Dibayar',
+        ]);
+        OperationalExpense::query()->create([
+            'expense_code' => 'EXP-CANCEL-001',
+            'job_id' => $job->id,
+            'client_id' => $client->id,
+            'expense_date' => '2026-12-10',
+            'name' => 'Biaya pembatalan',
+            'category' => 'Operasional Lainnya',
+            'amount' => 50000,
+            'recorded_by' => $user->id,
+        ]);
+
+        $this->assertSame(500000, $job->totalPaid());
+        $this->assertSame(0, $job->remainingBalance());
+        $this->assertSame(500000, $job->effectiveRevenue());
+        $this->assertSame(350000, $job->netProfit());
+
+        $summary = app(FinanceService::class)->summarizePeriod('2026-12');
+        $this->assertSame(500000, $summary['total_revenue']);
+        $this->assertSame(500000, $summary['total_paid']);
+        $this->assertSame(0, $summary['total_receivables']);
+
+        $this->actingAs($user)
+            ->get(route('clients.index', ['period' => '2026-12', 'tab' => 'all']))
+            ->assertOk()
+            ->assertSee('Klien Batal')
+            ->assertSee('Rp500.000')
+            ->assertSee('bg-rose-50', false)
+            ->assertSee('Rp0', false);
     }
 
     public function test_edit_client_updates_paid_amount_and_status_dropdown_is_available(): void

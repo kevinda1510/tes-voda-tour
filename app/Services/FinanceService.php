@@ -66,11 +66,24 @@ class FinanceService
     {
         $bounds = Format::resolvePeriod($period);
         $jobs = $this->getReportableJobs($period, false);
+        $cancelledJobs = Job::query()
+            ->with(['payments'])
+            ->where('status', 'Dibatalkan')
+            ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
+                $q->whereBetween('job_date', [
+                    $bounds['start']->toDateString(),
+                    $bounds['end']->toDateString(),
+                ]);
+            })
+            ->get();
 
-        $totalRevenue = (int) $jobs->sum('transaction_amount');
-        $totalPaid = (int) $jobs->sum(static fn (Job $job): int => $job->totalPaid());
+        $totalRevenue = (int) $jobs->sum(static fn (Job $job): int => $job->effectiveRevenue())
+            + (int) $cancelledJobs->sum(static fn (Job $job): int => $job->totalPaid());
+        $totalPaid = (int) $jobs->sum(static fn (Job $job): int => $job->totalPaid())
+            + (int) $cancelledJobs->sum(static fn (Job $job): int => $job->totalPaid());
         $totalReceivables = (int) $jobs->sum(static fn (Job $job): int => $job->remainingBalance());
-        $totalCrewCost = (int) $jobs->sum(static fn (Job $job): int => $job->totalCrewCost());
+        $totalCrewCost = (int) $jobs->sum(static fn (Job $job): int => $job->totalCrewCost())
+            + (int) $cancelledJobs->sum(static fn (Job $job): int => $job->totalCrewCost());
 
         $paidCrewCost = (int) $jobs->sum(static function (Job $job): int {
             return (int) $job->crewAssignments
@@ -79,7 +92,8 @@ class FinanceService
         });
         $unpaidCrewCost = max(0, $totalCrewCost - $paidCrewCost);
 
-        $jobLinkedOpEx = (int) $jobs->sum(static fn (Job $job): int => $job->totalOperationalCost());
+        $jobLinkedOpEx = (int) $jobs->sum(static fn (Job $job): int => $job->totalOperationalCost())
+            + (int) $cancelledJobs->sum(static fn (Job $job): int => $job->totalOperationalCost());
         $generalOpExQuery = OperationalExpense::query()->whereNull('job_id');
         if ($bounds['start'] && $bounds['end']) {
             $generalOpExQuery->whereBetween('expense_date', [
@@ -106,7 +120,7 @@ class FinanceService
         // Actual Cashflow (money actually received & paid out during the period)
         $cashInQuery = Payment::query()
             ->where('verification_status', '!=', 'Ditolak')
-            ->whereHas('job', static fn (Builder $q) => $q->where('status', '!=', 'Dibatalkan'));
+            ->whereHas('job');
         $crewOutQuery = CrewPayment::query();
         $opexOutQuery = OperationalExpense::query();
 

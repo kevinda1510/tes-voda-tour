@@ -10,8 +10,8 @@
                 <form method="GET" action="{{ route('dashboard') }}">
                     <select name="period" onchange="this.form.submit()"
                             class="rounded-lg border border-[#E5E9ED] bg-white px-3 py-2 text-xs font-medium text-[#172B3A] focus:outline-none focus:border-[#28596B]">
+                        <option value="{{ now()->format('Y-m') }}" @selected($period === now()->format('Y-m'))>{{ \App\Support\Format::dateId(now(), 'month_year') }}</option>
                         <option value="2026-11" @selected($period === '2026-11')>November 2026</option>
-                        <option value="2026-12" @selected($period === '2026-12')>Desember 2026</option>
                         <option value="2026-10" @selected($period === '2026-10')>Oktober 2026</option>
                         <option value="all" @selected($period === 'all')>Semua Periode</option>
                     </select>

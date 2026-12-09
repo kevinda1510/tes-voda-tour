@@ -22,7 +22,7 @@ class DashboardController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $period = (string) $request->query('period', '2026-11');
+        $period = (string) $request->query('period', now()->format('Y-m'));
         $bounds = Format::resolvePeriod($period);
         $canViewFinance = $user->hasPermission('finance.view');
 

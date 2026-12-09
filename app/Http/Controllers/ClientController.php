@@ -107,7 +107,8 @@ class ClientController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
-        DB::transaction(function () use ($validated, $request): void {
+        $job = null;
+        DB::transaction(function () use ($validated, $request, &$job): void {
             if (! empty($validated['existing_client_id'])) {
                 $client = Client::query()->findOrFail($validated['existing_client_id']);
             } else {
@@ -175,6 +176,16 @@ class ClientController extends Controller
 
             $this->activityLogService->log('client_job_created', 'Database Klien', "Klien & pekerjaan dibuat: {$client->name} ({$job->job_code})", $job);
         });
+
+        $referer = (string) $request->headers->get('referer', '');
+        $dashboardPath = parse_url(route('dashboard'), PHP_URL_PATH);
+        $refererPath = parse_url($referer, PHP_URL_PATH);
+
+        if ($refererPath === $dashboardPath && $job instanceof Job) {
+            return redirect()
+                ->route('dashboard', ['period' => $job->job_date->format('Y-m')])
+                ->with('success', 'Data klien & pekerjaan berhasil disimpan.');
+        }
 
         return back()->with('success', 'Data klien & pekerjaan berhasil disimpan.');
     }

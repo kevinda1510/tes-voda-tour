@@ -7,7 +7,6 @@ use App\Models\CompanySetting;
 use App\Models\DailyReport;
 use App\Models\Job;
 use App\Models\JobCrew;
-use App\Models\Lead;
 use App\Models\OperationalExpense;
 use App\Models\Payment;
 use App\Models\User;
@@ -59,7 +58,6 @@ class ReportExportService
             'receivables' => $this->receivablesReport($period, $periodLabel),
             'crew' => $this->crewReport($bounds, $periodLabel, $filters),
             'operational' => $this->operationalReport($bounds, $periodLabel, $filters),
-            'leads' => $this->leadsReport($bounds, $periodLabel, $filters),
             'team' => $this->teamReport($periodLabel),
             'daily-reports' => $this->dailyReportsDataset($filters, $periodLabel),
             default => $this->clientsReport($bounds, $periodLabel, $filters),
@@ -507,47 +505,6 @@ class ReportExportService
         ];
     }
 
-    /**
-     * @param  array{start: \Carbon\Carbon|null, end: \Carbon\Carbon|null}  $bounds
-     * @param  array<string, mixed>  $filters
-     */
-    private function leadsReport(array $bounds, string $periodLabel, array $filters): array
-    {
-        $leads = Lead::query()
-            ->with('pic')
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('entered_at', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
-            ->orderByDesc('entered_at')
-            ->get();
-
-        $rows = $leads->map(static fn (Lead $l, int $i): array => [
-            $i + 1,
-            $l->lead_code,
-            $l->name,
-            $l->needs,
-            $l->lead_source ?? '-',
-            $l->pic?->name ?? '-',
-            $l->status,
-            Format::dateId($l->entered_at),
-            (int) $l->estimated_amount,
-        ])->all();
-
-        $deals = $leads->where('status', 'Deal')->count();
-        $conv = $leads->count() > 0 ? round(($deals / $leads->count()) * 100, 1) : 0;
-
-        return [
-            'key' => 'leads',
-            'title' => 'Laporan Database Leads & Konversi',
-            'period_label' => $periodLabel,
-            'headers' => ['No', 'Kode', 'Nama Calon Klien', 'Kebutuhan', 'Sumber', 'PIC', 'Status', 'Tanggal Masuk', 'Estimasi'],
-            'rows' => $rows,
-            'currency_columns' => [8],
-            'summary' => [
-                'Total Leads' => (string) $leads->count(),
-                'Deal' => (string) $deals,
-                'Tingkat Konversi' => Format::percent($conv, 1),
-            ],
-        ];
-    }
 
     private function teamReport(string $periodLabel): array
     {

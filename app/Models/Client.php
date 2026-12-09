@@ -17,8 +17,6 @@ class Client extends Model
         'email',
         'city',
         'address',
-        'lead_source',
-        'lead_type',
         'notes',
     ];
 
@@ -32,10 +30,6 @@ class Client extends Model
         return $this->hasMany(Payment::class);
     }
 
-    public function followups(): HasMany
-    {
-        return $this->hasMany(LeadFollowup::class);
-    }
 
     public function maskedWhatsapp(): string
     {

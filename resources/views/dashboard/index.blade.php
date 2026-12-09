@@ -162,7 +162,7 @@
                 </div>
             @endif
 
-            {{-- Distribusi Pekerjaan & Sumber Leads --}}
+            {{-- Distribusi Pekerjaan --}}
             <div class="voda-card p-5 space-y-5">
                 <div>
                     <h2 class="text-base font-bold text-[#12334F]">Distribusi pekerjaan</h2>
@@ -191,25 +191,10 @@
                     </div>
                 </div>
 
-                <div class="pt-4 border-t border-[#E5E9ED]">
-                    <h3 class="text-sm font-bold text-[#12334F] mb-3">Sumber leads terbanyak</h3>
-                    @php $maxSource = max(1, (int) ($leadSourceCounts->max('total') ?? 1)); @endphp
-                    <div class="space-y-2.5">
-                        @foreach($leadSourceCounts->take(3) as $src)
-                            <div class="grid grid-cols-12 items-center gap-2 text-xs">
-                                <span class="col-span-5 text-[#64748B] truncate">{{ $src->source }}</span>
-                                <div class="col-span-5 h-2 rounded-full bg-[#F4F6F7] overflow-hidden">
-                                    <div class="h-full rounded-full bg-[#28596B]" style="width: {{ round(($src->total / $maxSource) * 100) }}%"></div>
-                                </div>
-                                <span class="col-span-2 text-right font-medium text-[#172B3A]">{{ $src->total }}</span>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
             </div>
         </div>
 
-        {{-- Bottom Grid: Upcoming Jobs + Follow Ups + Recent Activity + Team/Overdue/Receivables --}}
+        {{-- Bottom Grid: Upcoming Jobs + Recent Activity + Team/Overdue/Receivables --}}
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div class="voda-card p-5 lg:col-span-2 space-y-6">
                 <div>
@@ -238,24 +223,6 @@
                     </div>
                 </div>
 
-                @if(auth()->user()->isAdmin() || auth()->user()->isManager())
-                    <div class="pt-4 border-t border-[#E5E9ED]">
-                        <div class="flex items-center justify-between mb-3">
-                            <h2 class="text-base font-bold text-[#12334F]">Follow up hari ini</h2>
-                            <a href="{{ route('followups.index') }}" class="text-xs font-semibold text-[#D04A0A] hover:underline">{{ $followupsToday->count() }} perlu dihubungi →</a>
-                        </div>
-                        <div class="divide-y divide-[#E5E9ED]">
-                            @forelse($followupsToday as $fu)
-                                <div class="py-2.5 flex items-center justify-between gap-3 text-xs">
-                                    <span class="font-semibold text-[#172B3A]">{{ $fu->contactName() }}</span>
-                                    <span class="text-[#64748B] truncate">{{ $fu->topic() }}</span>
-                                    <a href="{{ route('followups.index') }}" class="font-semibold text-[#D04A0A] shrink-0">{{ $fu->scheduled_at->format('H.i') }} WIB →</a>
-                                </div>
-                            @empty
-                                <div class="py-4 text-xs text-[#64748B]">Semua follow up telah ditindaklanjuti.</div>
-                            @endforelse
-                        </div>
-                    </div>
                 @endif
 
                 <div class="pt-4 border-t border-[#E5E9ED] grid grid-cols-1 sm:grid-cols-2 gap-4">

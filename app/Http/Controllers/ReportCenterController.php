@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Lead;
 use App\Models\User;
 use App\Services\FinanceService;
 use App\Services\ReportExportService;
@@ -25,7 +24,6 @@ class ReportCenterController extends Controller
         $period = (string) $request->query('period', '2026-11');
         $bounds = Format::resolvePeriod($period);
         $summary = $this->financeService->summarizePeriod($period);
-        $leadsCount = Lead::query()->count();
         $teamCount = User::query()->where('is_active', true)->count();
 
         $cards = [
@@ -36,7 +34,6 @@ class ReportCenterController extends Controller
             ['num' => '05', 'key' => 'crew', 'title' => 'Laporan Biaya Kru', 'desc' => 'Honor, penugasan, dan pembayaran.', 'metric' => Format::rupiah($summary['total_crew_cost'])],
             ['num' => '06', 'key' => 'operational', 'title' => 'Laporan Operasional', 'desc' => 'Pengeluaran berdasarkan kategori.', 'metric' => Format::rupiah($summary['total_operational_cost'])],
             ['num' => '07', 'key' => 'receivables', 'title' => 'Laporan Piutang', 'desc' => 'Tagihan dan pembayaran bertahap.', 'metric' => Format::rupiah($summary['total_receivables'])],
-            ['num' => '08', 'key' => 'leads', 'title' => 'Laporan Leads', 'desc' => 'Sumber prospek dan konversi deal.', 'metric' => $leadsCount.' leads'],
             ['num' => '09', 'key' => 'team', 'title' => 'Laporan Kinerja Tim', 'desc' => 'Produktivitas dan progres pekerjaan.', 'metric' => $teamCount.' anggota'],
             ['num' => '10', 'key' => 'cashflow', 'title' => 'Laporan Arus Kas', 'desc' => 'Kas masuk dan kas keluar aktual.', 'metric' => Format::rupiah($summary['net_cashflow'])],
         ];

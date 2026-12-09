@@ -122,8 +122,6 @@
                             <th class="py-3 px-3">Rincian kebutuhan</th>
                             <th class="py-3 px-3 text-right">Biaya kru</th>
                             <th class="py-3 px-3 text-right">Biaya lain-lain</th>
-                            <th class="py-3 px-3">Tipe leads</th>
-                            <th class="py-3 px-3">Sumber leads</th>
                             <th class="py-3 px-3">Nomor WhatsApp</th>
                             <th class="py-3 pl-3">Keterangan</th>
                         </tr>
@@ -153,8 +151,6 @@
                                 <td class="py-3.5 px-3 text-[#64748B]">{{ $job->needs_detail ?? '-' }}</td>
                                 <td class="py-3.5 px-3 text-right tabular-nums">{{ \App\Support\Format::rupiah($job->totalCrewCost()) }}</td>
                                 <td class="py-3.5 px-3 text-right tabular-nums">{{ \App\Support\Format::rupiah($job->totalOperationalCost()) }}</td>
-                                <td class="py-3.5 px-3 text-[#64748B]">{{ $job->client?->lead_type ?? 'Inbound' }}</td>
-                                <td class="py-3.5 px-3 text-[#64748B]">{{ $job->client?->lead_source ?? '-' }}</td>
                                 <td class="py-3.5 px-3 whitespace-nowrap text-[#64748B]">{{ $job->client?->maskedWhatsapp() ?? '-' }}</td>
                                 <td class="py-3.5 pl-3 text-[#64748B]">{{ $job->notes ?? $job->client?->notes ?? '-' }}</td>
                             </tr>
@@ -220,14 +216,6 @@
                         <input type="text" name="city" placeholder="Bandung" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-[#64748B] mb-1">Sumber leads</label>
-                        <select name="lead_source" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                            @foreach(['Instagram', 'Google Maps', 'Website', 'Threads', 'Facebook', 'Referensi Teman', 'Member', 'Relasi Lama', 'WhatsApp', 'Lainnya'] as $src)
-                                <option value="{{ $src }}">{{ $src }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Rincian kebutuhan</label>
                         <input type="text" name="needs_detail" placeholder="Foto, video, drone" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
@@ -257,7 +245,7 @@
             </form>
         </x-modal>
 
-        {{-- Detail Klien Modal (4 Tabs: Informasi, Pembayaran, Kru, Follow up - Pages 99-102) --}}
+        {{-- Detail Klien Modal --}}
         <div x-show="detailOpen" x-transition.opacity x-cloak class="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4 overflow-y-auto">
             <div @click.outside="detailOpen = false" class="w-full max-w-2xl bg-white rounded-2xl border border-[#E5E9ED] shadow-2xl p-6 sm:p-7 my-8">
                 <div class="flex items-start justify-between gap-4 mb-4">
@@ -269,11 +257,10 @@
                     <button type="button" @click="detailOpen = false" class="w-8 h-8 rounded-lg bg-[#F4F6F7] text-[#64748B] flex items-center justify-center font-semibold">×</button>
                 </div>
 
-                <div class="grid grid-cols-4 gap-2 bg-[#F4F6F7] p-1 rounded-xl mb-5 text-xs font-medium">
+                <div class="grid grid-cols-3 gap-2 bg-[#F4F6F7] p-1 rounded-xl mb-5 text-xs font-medium">
                     <button type="button" @click="detailTab = 'info'" :class="detailTab === 'info' ? 'bg-orange-50 text-[#D04A0A] font-semibold' : 'text-[#64748B]'" class="py-2 rounded-lg transition cursor-pointer">Informasi</button>
                     <button type="button" @click="detailTab = 'payments'" :class="detailTab === 'payments' ? 'bg-orange-50 text-[#D04A0A] font-semibold' : 'text-[#64748B]'" class="py-2 rounded-lg transition cursor-pointer">Pembayaran</button>
                     <button type="button" @click="detailTab = 'crew'" :class="detailTab === 'crew' ? 'bg-orange-50 text-[#D04A0A] font-semibold' : 'text-[#64748B]'" class="py-2 rounded-lg transition cursor-pointer">Kru</button>
-                    <button type="button" @click="detailTab = 'followup'" :class="detailTab === 'followup' ? 'bg-orange-50 text-[#D04A0A] font-semibold' : 'text-[#64748B]'" class="py-2 rounded-lg transition cursor-pointer">Follow up</button>
                 </div>
 
                 <div x-show="detailTab === 'info'" class="space-y-4">
@@ -336,16 +323,6 @@
                     </template>
                 </div>
 
-                <div x-show="detailTab === 'followup'" class="divide-y divide-[#E5E9ED] text-xs">
-                    <template x-for="f in detailData.followups || []" :key="f.id">
-                        <div class="py-3">
-                            <div class="font-semibold text-[#172B3A]" x-text="f.date + ' · ' + f.pic + ' (' + f.status + ')'"></div>
-                            <div class="text-[#64748B] mt-0.5" x-text="f.notes"></div>
-                            <div class="text-emerald-700 mt-0.5" x-show="f.result" x-text="'Hasil: ' + f.result"></div>
-                        </div>
-                    </template>
-                    <div x-show="(detailData.followups || []).length === 0" class="py-6 text-center text-xs text-[#64748B]">Belum ada histori follow up.</div>
-                </div>
             </div>
         </div>
 

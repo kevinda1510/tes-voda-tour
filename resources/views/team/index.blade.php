@@ -7,7 +7,6 @@
             'reports.view_all' => 'Lihat laporan semua anggota',
             'jobs.manage' => 'Kelola pekerjaan dan jadwal',
             'clients.manage' => 'Kelola klien',
-            'leads.manage' => 'Kelola leads dan follow up',
             'finance.view' => 'Lihat data keuangan',
             'finance.manage' => 'Kelola transaksi keuangan',
             'team.manage' => 'Kelola tim',

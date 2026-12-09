@@ -43,7 +43,7 @@ class ClientController extends Controller
         $summary = $this->financeService->summarizePeriod($period);
 
         $jobsQuery = Job::query()
-            ->with(['client.followups', 'payments', 'crewAssignments.crewMember', 'operationalExpenses'])
+            ->with(['payments', 'crewAssignments.crewMember', 'operationalExpenses'])
             ->where('status', '!=', 'Dibatalkan')
             ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
                 $q->whereBetween('job_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]);
@@ -92,8 +92,6 @@ class ClientController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
             'address' => ['nullable', 'string'],
-            'lead_source' => ['nullable', 'string', 'max:60'],
-            'lead_type' => ['nullable', 'string', 'max:40'],
             'title' => ['nullable', 'string', 'max:255'],
             'job_type' => ['required', Rule::in(Job::TYPES)],
             'job_date' => ['required', 'date'],
@@ -124,8 +122,6 @@ class ClientController extends Controller
                         'email' => $validated['email'] ?? null,
                         'city' => $validated['city'] ?? null,
                         'address' => $validated['address'] ?? null,
-                        'lead_source' => $validated['lead_source'] ?? 'Instagram',
-                        'lead_type' => $validated['lead_type'] ?? 'Inbound',
                         'notes' => $validated['notes'] ?? null,
                     ]);
                 }
@@ -185,7 +181,7 @@ class ClientController extends Controller
 
     public function show(Job $job): JsonResponse
     {
-        $job->load(['client.followups.user', 'client.jobs', 'payments', 'crewAssignments.crewMember', 'operationalExpenses', 'statusHistories.user']);
+        $job->load(['client.jobs', 'payments', 'crewAssignments.crewMember', 'operationalExpenses', 'statusHistories.user']);
 
         return response()->json([
             'job' => [
@@ -219,8 +215,6 @@ class ClientController extends Controller
                 'whatsapp_url' => $job->client->whatsappUrl(),
                 'email' => $job->client->email,
                 'city' => $job->client->city,
-                'lead_source' => $job->client->lead_source ?? '-',
-                'lead_type' => $job->client->lead_type ?? 'Inbound',
                 'notes' => $job->client->notes ?? '-',
                 'jobs_count' => $job->client->jobs->count(),
             ],
@@ -238,14 +232,6 @@ class ClientController extends Controller
                 'position' => $c->position,
                 'fee' => (int) $c->fee,
                 'payment_status' => $c->payment_status,
-            ])->values(),
-            'followups' => $job->client->followups->map(static fn ($f): array => [
-                'id' => $f->id,
-                'date' => Format::dateId($f->scheduled_at),
-                'pic' => $f->user?->name ?? '-',
-                'status' => $f->status,
-                'notes' => $f->notes,
-                'result' => $f->result,
             ])->values(),
         ]);
     }
@@ -265,7 +251,6 @@ class ClientController extends Controller
             'transaction_amount' => ['required', 'string'],
             'city' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
-            'lead_source' => ['nullable', 'string', 'max:60'],
             'needs_detail' => ['nullable', 'string'],
             'status' => ['required', Rule::in(Job::STATUSES)],
             'preparation_status' => ['nullable', Rule::in(Job::PREPARATION_STATUSES)],
@@ -281,7 +266,6 @@ class ClientController extends Controller
                 'whatsapp' => $validated['whatsapp'] ?? $job->client->whatsapp,
                 'email' => $validated['email'] ?? $job->client->email,
                 'city' => $validated['city'] ?? $job->client->city,
-                'lead_source' => $validated['lead_source'] ?? $job->client->lead_source,
             ]);
 
             $oldStatus = $job->status;

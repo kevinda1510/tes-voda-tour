@@ -26,8 +26,6 @@ class ClientImportService
         'tanggal_pekerjaan',
         'nominal_transaksi',
         'lokasi_spesifik',
-        'sumber_leads',
-        'tipe_leads',
         'rincian_kebutuhan',
         'status',
     ];
@@ -143,8 +141,6 @@ class ClientImportService
             $rawDate = $get('tanggal_pekerjaan');
             $amount = Format::parseCurrency($get('nominal_transaksi'));
             $location = $get('lokasi_spesifik');
-            $leadSource = $get('sumber_leads') ?: 'Lainnya';
-            $leadType = $get('tipe_leads') ?: 'Inbound';
             $needs = $get('rincian_kebutuhan');
             $status = $get('status') ?: 'Penawaran';
 
@@ -209,8 +205,6 @@ class ClientImportService
                     'job_date' => $parsedDate,
                     'transaction_amount' => $amount,
                     'location' => $location,
-                    'lead_source' => $leadSource,
-                    'lead_type' => $leadType,
                     'needs_detail' => $needs,
                     'status' => $status,
                 ],
@@ -253,8 +247,6 @@ class ClientImportService
                         'whatsapp' => $d['whatsapp'] ?: null,
                         'email' => $d['email'] ?: null,
                         'city' => $d['city'] ?: null,
-                        'lead_source' => $d['lead_source'] ?: 'Lainnya',
-                        'lead_type' => $d['lead_type'] ?: 'Inbound',
                     ]);
                 }
 

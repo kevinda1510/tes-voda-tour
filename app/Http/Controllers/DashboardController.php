@@ -6,8 +6,6 @@ use App\Models\ActivityLog;
 use App\Models\AppNotification;
 use App\Models\Client;
 use App\Models\Job;
-use App\Models\Lead;
-use App\Models\LeadFollowup;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\FinanceService;
@@ -41,14 +39,6 @@ class DashboardController extends Controller
             ])
             ->sortByDesc('count')
             ->values();
-
-        // Lead sources (from leads + clients in period or all)
-        $leadSourceCounts = Client::query()
-            ->selectRaw('COALESCE(lead_source, "Lainnya") as source, COUNT(*) as total')
-            ->groupBy('source')
-            ->orderByDesc('total')
-            ->limit(5)
-            ->get();
 
         // Team performance summary
         $teamPerformanceQuery = User::query()
@@ -84,14 +74,6 @@ class DashboardController extends Controller
         }
         $upcomingJobs = $upcomingJobsQuery->limit(4)->get();
 
-        // Follow-ups due today / pending
-        $followupsToday = LeadFollowup::query()
-            ->with(['lead', 'client', 'user'])
-            ->where('board_column', '!=', 'Tindak lanjut selesai')
-            ->orderBy('scheduled_at')
-            ->limit(4)
-            ->get();
-
         // Unpaid receivables & overdue tasks
         $unpaidJobs = $canViewFinance
             ? $periodJobs->filter(static fn (Job $j): bool => $j->remainingBalance() > 0)->take(4)->values()
@@ -126,10 +108,8 @@ class DashboardController extends Controller
             'summary' => $summary,
             'monthlyTrend' => $monthlyTrend,
             'jobTypeDistribution' => $jobTypeDistribution,
-            'leadSourceCounts' => $leadSourceCounts,
             'teamPerformance' => $teamPerformance,
             'upcomingJobs' => $upcomingJobs,
-            'followupsToday' => $followupsToday,
             'unpaidJobs' => $unpaidJobs,
             'overdueTasks' => $overdueTasks,
             'recentActivities' => $recentActivities,
@@ -167,20 +147,6 @@ class DashboardController extends Controller
                 ];
             }
 
-            $leads = Lead::query()
-                ->where('name', 'like', "%{$q}%")
-                ->orWhere('needs', 'like', "%{$q}%")
-                ->limit(4)
-                ->get();
-
-            foreach ($leads as $lead) {
-                $results[] = [
-                    'type' => 'Leads',
-                    'title' => $lead->name,
-                    'subtitle' => $lead->needs.' · '.$lead->status,
-                    'url' => route('leads.index', ['search' => $lead->name]),
-                ];
-            }
         }
 
         $tasksQuery = Task::query()

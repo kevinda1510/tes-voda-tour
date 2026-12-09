@@ -13,8 +13,6 @@ use App\Models\DailyReport;
 use App\Models\Job;
 use App\Models\JobCrew;
 use App\Models\JobStatusHistory;
-use App\Models\Lead;
-use App\Models\LeadFollowup;
 use App\Models\OperationalExpense;
 use App\Models\Payment;
 use App\Models\Role;
@@ -41,7 +39,6 @@ class VodaTripSeeder extends Seeder
                     'reports.view_all' => true,
                     'jobs.manage' => true,
                     'clients.manage' => true,
-                    'leads.manage' => true,
                     'finance.view' => true,
                     'finance.manage' => true,
                     'team.manage' => true,
@@ -63,7 +60,6 @@ class VodaTripSeeder extends Seeder
                     'reports.view_all' => false,
                     'jobs.manage' => false,
                     'clients.manage' => false,
-                    'leads.manage' => false,
                     'finance.view' => false,
                     'finance.manage' => false,
                     'team.manage' => false,
@@ -166,7 +162,6 @@ class VodaTripSeeder extends Seeder
             'date_format' => 'DD MMM YYYY',
             'language' => 'Bahasa Indonesia',
             'notify_deadlines' => '1',
-            'notify_followups' => '1',
             'notify_payments' => '1',
         ];
         foreach ($settings as $key => $val) {
@@ -190,8 +185,6 @@ class VodaTripSeeder extends Seeder
                     'whatsapp' => '08129000'.random_int(1000, 9999),
                     'email' => strtolower(str_replace(' ', '.', $row['client'])).'@example.id',
                     'city' => $row['city'],
-                    'lead_source' => 'Relasi Lama',
-                    'lead_type' => 'Inbound',
                     'notes' => 'Data historis 2026',
                 ]
             );
@@ -270,8 +263,6 @@ class VodaTripSeeder extends Seeder
                 'name' => 'PT Seroja Indonesia',
                 'whatsapp' => '081311223344',
                 'city' => 'Jakarta',
-                'lead_source' => 'Instagram',
-                'lead_type' => 'Inbound',
                 'notes' => 'Arsip Oktober 2026',
             ]
         );
@@ -491,8 +482,6 @@ class VodaTripSeeder extends Seeder
                     'email' => strtolower(str_replace(' ', '.', $item['client'])).'@client.id',
                     'city' => $item['city'],
                     'address' => 'Venue '.$item['city'],
-                    'lead_source' => $item['source'],
-                    'lead_type' => 'Inbound',
                     'notes' => 'Data contoh · November 2026',
                 ]
             );
@@ -608,8 +597,6 @@ class VodaTripSeeder extends Seeder
                         'name' => $dj['client'],
                         'whatsapp' => '08138800'.random_int(1000, 9999),
                         'city' => $dj['city'],
-                        'lead_source' => 'Instagram',
-                        'lead_type' => 'Inbound',
                     ]
                 );
             }
@@ -749,59 +736,11 @@ class VodaTripSeeder extends Seeder
             }
         }
 
-        // 11. Leads & Follow-ups (Pages 7 & 8)
-        $leadsData = [
-            ['code' => 'LD-2612-001', 'name' => 'PT Harmoni Jaya', 'wa' => '081322001001', 'needs' => 'Gathering 80 orang', 'source' => 'Instagram', 'est' => 35000000, 'pic' => $fadly, 'status' => 'Penawaran', 'entered' => '2026-12-01', 'col' => 'Perlu dihubungi', 'time' => '2026-12-03 10:00:00', 'note' => 'Kirim revisi penawaran sesuai budget.'],
-            ['code' => 'LD-2612-002', 'name' => 'Sekolah Cendekia', 'wa' => '081322001002', 'needs' => 'Study tour Bandung', 'source' => 'Referensi Teman', 'est' => 28000000, 'pic' => $adinda, 'status' => 'Follow Up', 'entered' => '2026-12-01', 'col' => 'Perlu dihubungi', 'time' => '2026-12-03 14:00:00', 'note' => 'Konfirmasi jumlah peserta dan bus.'],
-            ['code' => 'LD-2612-003', 'name' => 'Karsa Digital', 'wa' => '081322001003', 'needs' => 'Sewa VR 3 hari', 'source' => 'Google Maps', 'est' => 7500000, 'pic' => $fadly, 'status' => 'Leads Baru', 'entered' => '2026-12-02', 'col' => 'Menunggu respons', 'time' => '2026-12-03 11:00:00', 'note' => 'Katalog perangkat sudah dikirim.'],
-            ['code' => 'LD-2612-004', 'name' => 'Medika Nusantara', 'wa' => '081322001004', 'needs' => 'Dokumentasi seminar', 'source' => 'Website', 'est' => 12000000, 'pic' => $dalfa, 'status' => 'Sudah Dihubungi', 'entered' => '2026-11-30', 'col' => 'Tindak lanjut selesai', 'time' => '2026-12-03 09:00:00', 'note' => 'Kebutuhan dokumentasi terkonfirmasi.'],
-            ['code' => 'LD-2612-005', 'name' => 'PT Rimba Sentosa', 'wa' => '081322001005', 'needs' => 'Drone mapping', 'source' => 'Relasi Lama', 'est' => 18000000, 'pic' => $dalfa, 'status' => 'Penawaran', 'entered' => '2026-11-29', 'col' => 'Perlu dihubungi', 'time' => '2026-12-03 16:00:00', 'note' => 'Jadwalkan survei lokasi proyek.'],
-            ['code' => 'LD-2612-006', 'name' => 'Komunitas Ruang', 'wa' => '081322001006', 'needs' => 'Private trip', 'source' => 'Threads', 'est' => 24000000, 'pic' => $adinda, 'status' => 'Follow Up', 'entered' => '2026-11-28', 'col' => 'Menunggu respons', 'time' => '2026-12-03 15:00:00', 'note' => 'Menunggu pilihan tanggal trip.'],
-            ['code' => 'LD-2612-007', 'name' => 'PT Sinar Abadi', 'wa' => '081322001007', 'needs' => 'Gathering 60 orang', 'source' => 'Instagram', 'est' => 30000000, 'pic' => $fadly, 'status' => 'Deal', 'entered' => '2026-11-20', 'col' => null, 'time' => null, 'note' => 'Deal disetujui'],
-            ['code' => 'LD-2612-008', 'name' => 'Awan Travel', 'wa' => '081322001008', 'needs' => 'Dokumentasi open trip', 'source' => 'WhatsApp', 'est' => 9000000, 'pic' => $adinda, 'status' => 'Tidak Jadi', 'entered' => '2026-11-18', 'col' => null, 'time' => null, 'note' => 'Jadwal bentrok dari pihak klien'],
-            ['code' => 'LD-2612-009', 'name' => 'Komunitas Jelajah Nusantara', 'wa' => null, 'needs' => 'Paket outing 70 peserta, termasuk hotel dan konsumsi', 'source' => 'Threads', 'est' => 0, 'pic' => $adinda, 'status' => 'Penawaran', 'entered' => '2026-12-04', 'col' => 'Perlu dihubungi', 'time' => '2026-12-08 10:00:00', 'note' => 'Contoh prospek dari pola spreadsheet; identitas dan kontak disamarkan.'],
-            ['code' => 'LD-2612-010', 'name' => 'Panitia Wisata Pesisir', 'wa' => null, 'needs' => 'Gathering 75 orang, bus, kapal, konsumsi, dan snack', 'source' => null, 'est' => 0, 'pic' => $fadly, 'status' => 'Follow Up', 'entered' => '2026-12-10', 'col' => 'Perlu dihubungi', 'time' => '2026-12-12 11:00:00', 'note' => 'Contoh prospek dari pola spreadsheet; identitas dan kontak disamarkan.'],
-            ['code' => 'LD-2612-011', 'name' => 'Perusahaan Kreatif', 'wa' => null, 'needs' => 'Fotografi kartu identitas karyawan', 'source' => 'Facebook', 'est' => 0, 'pic' => $adinda, 'status' => 'Leads Baru', 'entered' => '2026-12-02', 'col' => 'Menunggu respons', 'time' => '2026-12-05 09:00:00', 'note' => 'Contoh prospek dari pola spreadsheet; identitas dan kontak disamarkan.'],
-        ];
-
-        foreach ($leadsData as $ld) {
-            $lead = Lead::query()->updateOrCreate(
-                ['lead_code' => $ld['code']],
-                [
-                    'name' => $ld['name'],
-                    'whatsapp' => $ld['wa'],
-                    'email' => strtolower(str_replace(' ', '.', $ld['name'])).'@prospect.id',
-                    'entered_at' => $ld['entered'],
-                    'lead_source' => $ld['source'],
-                    'lead_type' => 'Inbound',
-                    'needs' => $ld['needs'],
-                    'estimated_amount' => $ld['est'],
-                    'pic_user_id' => $ld['pic']->id,
-                    'status' => $ld['status'],
-                    'notes' => $ld['note'],
-                ]
-            );
-
-            if ($ld['col'] && $lead->followups()->count() === 0) {
-                LeadFollowup::query()->create([
-                    'lead_id' => $lead->id,
-                    'user_id' => $ld['pic']->id,
-                    'scheduled_at' => $ld['time'],
-                    'status' => $ld['status'],
-                    'priority' => $ld['status'] === 'Penawaran' ? 'Tinggi' : 'Sedang',
-                    'board_column' => $ld['col'],
-                    'notes' => $ld['note'],
-                    'completed_at' => $ld['col'] === 'Tindak lanjut selesai' ? now() : null,
-                ]);
-            }
-        }
-
         // 12. Activity Logs & Notifications
         if (ActivityLog::query()->count() === 0) {
             $logs = [
                 ['user' => $fadly, 'action' => 'payment_recorded', 'module' => 'Piutang', 'desc' => 'Pembayaran diterima · PT Arunika · Rp2.000.000'],
                 ['user' => $dalfa, 'action' => 'task_completed', 'module' => 'Tugas Request', 'desc' => 'Tugas diselesaikan · Dalfa · Revisi video gathering'],
-                ['user' => $adinda, 'action' => 'lead_created', 'module' => 'Leads', 'desc' => 'Leads baru ditambahkan · Adinda · PT Harmoni Jaya'],
                 ['user' => $fadly, 'action' => 'job_scheduled', 'module' => 'Jadwal', 'desc' => 'Jadwal dikonfirmasi · Fadly · Gathering Bandung'],
             ];
             foreach ($logs as $i => $l) {
@@ -830,13 +769,6 @@ class VodaTripSeeder extends Seeder
                 'title' => '1 Tugas Melewati Tenggat Waktu',
                 'message' => 'Finalisasi video Cakrawala (PIC: Dalfa) melewati deadline 01 Des 2026.',
                 'link' => '/tugas-harian',
-            ]);
-            AppNotification::query()->create([
-                'user_id' => $adinda->id,
-                'type' => 'followup',
-                'title' => 'Follow Up Hari Ini',
-                'message' => 'Sekolah Cendekia dijadwalkan pukul 14.00 WIB.',
-                'link' => '/follow-up',
             ]);
             AppNotification::query()->create([
                 'user_id' => $dalfa->id,

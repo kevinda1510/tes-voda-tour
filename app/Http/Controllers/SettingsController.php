@@ -67,7 +67,6 @@ class SettingsController extends Controller
         }
 
         CompanySetting::setValue('notify_deadlines', $request->boolean('notify_deadlines') ? '1' : '0');
-        CompanySetting::setValue('notify_followups', $request->boolean('notify_followups') ? '1' : '0');
         CompanySetting::setValue('notify_payments', $request->boolean('notify_payments') ? '1' : '0');
 
         return back()->with('success', 'Preferensi notifikasi disimpan.');

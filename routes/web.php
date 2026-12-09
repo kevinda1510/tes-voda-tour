@@ -7,8 +7,6 @@ use App\Http\Controllers\CrewCostController;
 use App\Http\Controllers\DailyReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
-use App\Http\Controllers\FollowupController;
-use App\Http\Controllers\LeadController;
 use App\Http\Controllers\OperationalExpenseController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ReportCenterController;
@@ -52,7 +50,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
     Route::get('/jadwal-pekerjaan/{job}', [ScheduleController::class, 'show'])->name('schedules.show');
 
     // Client Management
-    Route::middleware('role:admin,manager,clients.manage,leads.manage')->group(function (): void {
+    Route::middleware('role:admin,manager,clients.manage')->group(function (): void {
         Route::get('/klien', [ClientController::class, 'index'])->name('clients.index');
         Route::post('/klien', [ClientController::class, 'store'])->name('clients.store');
         Route::get('/klien/import/template', [ClientController::class, 'downloadTemplate'])->name('clients.import.template');
@@ -64,16 +62,6 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::put('/klien/{job}', [ClientController::class, 'update'])->name('clients.update');
         Route::delete('/klien/{job}', [ClientController::class, 'destroy'])->name('clients.destroy')->middleware('role:admin');
 
-        Route::get('/leads', [LeadController::class, 'index'])->name('leads.index');
-        Route::post('/leads', [LeadController::class, 'store'])->name('leads.store');
-        Route::put('/leads/{lead}', [LeadController::class, 'update'])->name('leads.update');
-        Route::post('/leads/{lead}/convert', [LeadController::class, 'convert'])->name('leads.convert');
-        Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])->name('leads.destroy');
-        Route::get('/leads/export/excel', [LeadController::class, 'exportExcel'])->name('leads.export.excel');
-
-        Route::get('/follow-up', [FollowupController::class, 'index'])->name('followups.index');
-        Route::post('/follow-up', [FollowupController::class, 'store'])->name('followups.store');
-        Route::post('/follow-up/{followup}/result', [FollowupController::class, 'logResult'])->name('followups.result');
     });
 
     // Finance Management

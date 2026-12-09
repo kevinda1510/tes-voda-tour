@@ -144,7 +144,6 @@ class TeamController extends Controller
             'reports.view_all',
             'jobs.manage',
             'clients.manage',
-            'leads.manage',
             'finance.view',
             'finance.manage',
             'team.manage',

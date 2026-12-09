@@ -75,7 +75,6 @@
                     @method('PUT')
                     @foreach([
                         'notify_deadlines' => 'Pengingat tenggat tugas',
-                        'notify_followups' => 'Pengingat jadwal follow up',
                         'notify_payments' => 'Pengingat pembayaran dan piutang',
                     ] as $key => $label)
                         <label class="flex items-center justify-between gap-4 rounded-lg border border-[#E5E9ED] p-4 text-sm text-[#172B3A]">

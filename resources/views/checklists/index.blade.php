@@ -84,7 +84,12 @@
                         @forelse($routines as $routine)
                             @php
                                 $weekDoneCount = 0;
+                                $activeWeekCount = 0;
                                 foreach ($days as $d) {
+                                    if (! $routine->isActiveOn($d['date'])) {
+                                        continue;
+                                    }
+                                    $activeWeekCount++;
                                     $ent = $entryMap[$routine->id.'|'.$d['date']] ?? null;
                                     if ($ent && $ent->is_completed) {
                                         $weekDoneCount++;
@@ -95,13 +100,15 @@
                                 <td class="py-3.5 pr-3 font-semibold text-[#172B3A]">{{ $routine->user?->name }}</td>
                                 <td class="py-3.5 px-3 text-[#172B3A]">{{ $routine->name }}</td>
                                 <td class="py-3.5 px-3 text-[#64748B]">{{ $routine->due_time }}</td>
-                                <td class="py-3.5 px-3 text-center font-semibold text-[#12334F] tabular-nums">{{ $weekDoneCount }} / 7</td>
+                                <td class="py-3.5 px-3 text-center font-semibold text-[#12334F] tabular-nums">{{ $weekDoneCount }} / {{ $activeWeekCount }}</td>
                                 @foreach($days as $day)
                                     @php
                                         $entry = $entryMap[$routine->id.'|'.$day['date']] ?? null;
                                         $checked = $entry && $entry->is_completed;
                                         $isSelectedCol = $day['date'] === $selectedDate;
-                                        $canCheck = auth()->user()->isStaff() && (int) $routine->user_id === (int) auth()->id();
+                                        $isActiveDay = $routine->isActiveOn($day['date']);
+                                        $isFutureDay = $day['date'] > now()->toDateString();
+                                        $canCheck = $isActiveDay && ! $isFutureDay && auth()->user()->isStaff() && (int) $routine->user_id === (int) auth()->id();
                                     @endphp
                                     <td class="py-3 px-2 text-center {{ $isSelectedCol ? 'bg-orange-50/70' : '' }}">
                                         <button type="button"
@@ -111,8 +118,8 @@
                                                     disabled
                                                 @endif
                                                 data-checked="{{ $checked ? '1' : '0' }}"
-                                                title="{{ $canCheck ? ($checked && $entry->completed_at ? 'Selesai '.$entry->completed_at->format('H:i') : 'Klik untuk tandai selesai') : 'Hanya karyawan yang ditugaskan dapat mencentang' }}"
-                                                class="w-6 h-6 rounded-md inline-flex items-center justify-center border transition {{ $canCheck ? 'cursor-pointer' : 'cursor-not-allowed' }} {{ $checked ? ($isSelectedCol ? 'bg-[#D04A0A] border-[#D04A0A] text-white' : 'bg-[#12334F] border-[#12334F] text-white') : 'bg-white border-[#E5E9ED] hover:border-[#28596B]' }}">
+                                                title="{{ $isFutureDay ? 'Checklist belum dapat diisi untuk hari mendatang' : ($isActiveDay ? ($canCheck ? ($checked && $entry->completed_at ? 'Selesai '.$entry->completed_at->format('H:i') : 'Klik untuk tandai selesai') : 'Hanya karyawan yang ditugaskan dapat mencentang') : 'Hari nonaktif untuk rutinitas ini') }}"
+                                                class="w-6 h-6 rounded-md inline-flex items-center justify-center border transition {{ $canCheck ? 'cursor-pointer' : 'cursor-not-allowed' }} {{ $isFutureDay || ! $isActiveDay ? 'bg-[#F4F6F7] border-[#E5E9ED] text-[#CBD5E1]' : ($checked ? ($isSelectedCol ? 'bg-[#D04A0A] border-[#D04A0A] text-white' : 'bg-[#12334F] border-[#12334F] text-white') : 'bg-white border-[#E5E9ED] hover:border-[#28596B]') }}">
                                             @if($checked)
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                                             @endif
@@ -158,7 +165,14 @@
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-[#64748B] mb-1">Hari aktif</label>
-                            <input type="text" name="active_days" required value="Senin - Jumat" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-[#E5E9ED] p-3">
+                                @foreach(\App\Models\RoutineTask::ACTIVE_DAYS as $day)
+                                    <label class="flex items-center gap-2 text-xs text-[#172B3A]">
+                                        <input type="checkbox" name="active_days[]" value="{{ $day }}" @checked(in_array($day, ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'], true)) class="rounded border-[#CBD5E1]">
+                                        {{ $day }}
+                                    </label>
+                                @endforeach
+                            </div>
                         </div>
                     </div>
                     <div class="flex justify-end gap-3 pt-4 border-t border-[#E5E9ED]">

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\DailyChecklist;
 use App\Models\Role;
 use App\Models\RoutineTask;
 use App\Models\User;
@@ -32,11 +33,31 @@ class ChecklistWorkflowTest extends TestCase
             ->assertOk()
             ->assertJson(['status' => 'ok', 'is_completed' => true]);
 
-        $this->assertDatabaseHas('daily_checklists', [
+        $entry = DailyChecklist::query()
+            ->where('routine_task_id', $routine->id)
+            ->where('user_id', $employee->id)
+            ->firstOrFail();
+
+        $this->assertSame('2026-12-08', $entry->checklist_date->toDateString());
+        $this->assertTrue($entry->is_completed);
+    }
+
+    public function test_employee_cannot_complete_future_routine_day(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $employee = $this->createUserWithRole('staff', 'Karyawan');
+        $routine = $this->createRoutineFor($employee);
+
+        $this->actingAs($employee)
+            ->postJson(route('checklists.toggle'), [
+                'routine_task_id' => $routine->id,
+                'checklist_date' => '2026-12-10',
+            ])
+            ->assertUnprocessable();
+
+        $this->assertDatabaseMissing('daily_checklists', [
             'routine_task_id' => $routine->id,
-            'user_id' => $employee->id,
-            'checklist_date' => '2026-12-08',
-            'is_completed' => true,
+            'checklist_date' => '2026-12-10',
         ]);
     }
 
@@ -100,7 +121,7 @@ class ChecklistWorkflowTest extends TestCase
             'name' => 'Periksa armada',
             'user_id' => $employee->id,
             'due_time' => '09.00 WIB',
-            'active_days' => 'Senin - Jumat',
+            'active_days' => ['Senin', 'Rabu', 'Jumat'],
         ])
             ->assertRedirect();
 
@@ -108,6 +129,7 @@ class ChecklistWorkflowTest extends TestCase
             'name' => 'Periksa armada',
             'user_id' => $employee->id,
             'is_active' => true,
+            'active_days' => 'Senin, Rabu, Jumat',
         ]);
     }
 
@@ -120,7 +142,7 @@ class ChecklistWorkflowTest extends TestCase
                 'name' => 'Rutinitas Owner',
                 'user_id' => $owner->id,
                 'due_time' => '09.00 WIB',
-                'active_days' => 'Senin - Jumat',
+                'active_days' => ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'],
             ])
             ->assertSessionHasErrors('user_id');
 

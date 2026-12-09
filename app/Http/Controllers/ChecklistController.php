@@ -74,11 +74,12 @@ class ChecklistController extends Controller
         }
 
         // Compute progress on selectedDate: (Completed / Total) * 100%
-        $totalToday = $routines->count();
+        $activeRoutines = $routines->filter(static fn (RoutineTask $routine): bool => $routine->isActiveOn($selectedDate))->values();
+        $totalToday = $activeRoutines->count();
         $completedToday = 0;
         $memberProgress = [];
 
-        foreach ($routines as $routine) {
+        foreach ($activeRoutines as $routine) {
             $uid = $routine->user_id;
             if (! isset($memberProgress[$uid])) {
                 $memberProgress[$uid] = [
@@ -143,7 +144,8 @@ class ChecklistController extends Controller
                     ->where('is_active', true),
             ],
             'due_time' => ['required', 'string', 'max:30'],
-            'active_days' => ['required', 'string', 'max:80'],
+            'active_days' => ['required', 'array', 'min:1'],
+            'active_days.*' => ['required', Rule::in(RoutineTask::ACTIVE_DAYS)],
             'frequency' => ['nullable', 'string', 'max:40'],
         ], [
             'user_id.exists' => 'PIC harus merupakan karyawan aktif.',
@@ -153,7 +155,7 @@ class ChecklistController extends Controller
             'name' => $validated['name'],
             'user_id' => $validated['user_id'],
             'due_time' => $validated['due_time'],
-            'active_days' => $validated['active_days'],
+            'active_days' => implode(', ', $validated['active_days']),
             'frequency' => $validated['frequency'] ?? 'Harian',
             'is_active' => true,
         ]);
@@ -191,6 +193,12 @@ class ChecklistController extends Controller
         }
 
         $dateStr = Carbon::parse($validated['checklist_date'])->toDateString();
+        if ($dateStr > now()->toDateString()) {
+            abort(422, 'Checklist hanya dapat diisi untuk hari ini atau hari sebelumnya.');
+        }
+        if (! $routine->isActiveOn($dateStr)) {
+            abort(422, 'Tugas rutin tidak aktif pada tanggal yang dipilih.');
+        }
         $entry = DailyChecklist::query()->firstOrNew([
             'routine_task_id' => $routine->id,
             'user_id' => $routine->user_id,
@@ -203,7 +211,11 @@ class ChecklistController extends Controller
         $entry->save();
 
         // Recalculate progress for that date
-        $routines = RoutineTask::query()->where('is_active', true)->get();
+        $routines = RoutineTask::query()
+            ->where('is_active', true)
+            ->get()
+            ->filter(static fn (RoutineTask $routine): bool => $routine->isActiveOn($dateStr))
+            ->values();
         $completedEntries = DailyChecklist::query()
             ->whereDate('checklist_date', $dateStr)
             ->where('is_completed', true)

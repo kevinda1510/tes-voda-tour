@@ -75,8 +75,8 @@
                     @endforeach
                 </select>
                 <select name="period" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs">
+                    <option value="{{ now()->format('Y-m') }}" @selected($period === now()->format('Y-m'))>{{ \App\Support\Format::dateId(now(), 'month_year') }}</option>
                     <option value="2026-11" @selected($period === '2026-11')>November 2026</option>
-                    <option value="2026-12" @selected($period === '2026-12')>Desember 2026</option>
                     <option value="2026-10" @selected($period === '2026-10')>Oktober 2026</option>
                     <option value="all" @selected($period === 'all')>Semua Periode</option>
                 </select>
@@ -151,7 +151,16 @@
                                 <td class="py-3.5 px-3 text-[#64748B]">{{ $job->needs_detail ?? '-' }}</td>
                                 <td class="py-3.5 px-3 text-right tabular-nums">{{ \App\Support\Format::rupiah($job->totalCrewCost()) }}</td>
                                 <td class="py-3.5 px-3 text-right tabular-nums">{{ \App\Support\Format::rupiah($job->totalOperationalCost()) }}</td>
-                                <td class="py-3.5 px-3 whitespace-nowrap text-[#64748B]">{{ $job->client?->maskedWhatsapp() ?? '-' }}</td>
+                                <td class="py-3.5 px-3 whitespace-nowrap">
+                                    @if($job->client?->whatsappUrl())
+                                        <a href="{{ $job->client->whatsappUrl() }}" target="_blank" rel="noopener noreferrer"
+                                           class="font-semibold text-[#28596B] hover:underline">
+                                            {{ $job->client->whatsapp }}
+                                        </a>
+                                    @else
+                                        <span class="text-[#64748B]">-</span>
+                                    @endif
+                                </td>
                                 <td class="py-3.5 pl-3 text-[#64748B]">{{ $job->notes ?? $job->client?->notes ?? '-' }}</td>
                             </tr>
                         @empty
@@ -231,11 +240,8 @@
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Kru bertugas</label>
-                        <select name="crew_member_ids[]" multiple class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm h-16">
-                            @foreach($crewMembers as $cm)
-                                <option value="{{ $cm->id }}">{{ $cm->name }}</option>
-                            @endforeach
-                        </select>
+                        <input type="text" name="crew_names" placeholder="Fadly, Adinda, Dalfa"
+                               class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
                 </div>
                 <div class="flex justify-end gap-3 pt-4 border-t border-[#E5E9ED]">

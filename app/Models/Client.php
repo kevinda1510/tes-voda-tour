@@ -30,21 +30,6 @@ class Client extends Model
         return $this->hasMany(Payment::class);
     }
 
-
-    public function maskedWhatsapp(): string
-    {
-        if (! $this->whatsapp) {
-            return '-';
-        }
-
-        $digits = preg_replace('/\D+/', '', $this->whatsapp) ?? '';
-        if (strlen($digits) < 6) {
-            return $this->whatsapp;
-        }
-
-        return substr($digits, 0, 2).'•• •••• '.substr($digits, -4);
-    }
-
     public function whatsappUrl(?string $message = null): ?string
     {
         if (! $this->whatsapp) {

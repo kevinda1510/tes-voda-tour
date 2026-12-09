@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\Job;
+use App\Models\JobCrew;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\FinanceService;
@@ -68,7 +70,7 @@ class ClientControllerTest extends TestCase
                 'status' => 'Penawaran',
             ]);
 
-        $response->assertRedirect(route('clients.index'));
+        $response->assertRedirect(route('clients.index', ['period' => '2026-12']));
 
         $client = Client::query()->where('name', 'Klien Tanpa Judul')->firstOrFail();
         $this->assertDatabaseHas('jobs', [
@@ -79,5 +81,68 @@ class ClientControllerTest extends TestCase
         $this->get(route('schedules.index', ['view' => 'day', 'date' => '2026-12-10']))
             ->assertOk()
             ->assertSee('Klien Tanpa Judul');
+    }
+
+    public function test_adding_client_from_client_page_redirects_to_job_period_and_displays_client(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('clients.index'))
+            ->post(route('clients.store'), [
+                'name' => 'Klien Baru Desember',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '18000000',
+                'status' => 'Penawaran',
+            ])
+            ->assertRedirect(route('clients.index', ['period' => '2026-12']))
+            ->assertSessionHas('success', 'Data klien & pekerjaan berhasil disimpan.');
+
+        $this->get(route('clients.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Klien Baru Desember');
+    }
+
+    public function test_crew_names_are_saved_from_text_and_whatsapp_is_rendered_as_full_link(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('clients.store'), [
+                'name' => 'Klien WhatsApp',
+                'whatsapp' => '081234567890',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '18000000',
+                'status' => 'Penawaran',
+                'crew_names' => 'Fadly, Adinda',
+            ])
+            ->assertRedirect(route('clients.index', ['period' => '2026-12']));
+
+        $job = Job::query()->whereHas('client', fn ($query) => $query->where('name', 'Klien WhatsApp'))->firstOrFail();
+
+        $this->assertSame(2, JobCrew::query()->where('job_id', $job->id)->count());
+
+        $this->get(route('clients.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSee('081234567890')
+            ->assertSee('https://wa.me/6281234567890', false);
     }
 }

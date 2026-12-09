@@ -35,7 +35,7 @@ class ClientController extends Controller
     public function index(Request $request): View
     {
         $tab = (string) $request->query('tab', 'all');
-        $period = (string) $request->query('period', '2026-11');
+        $period = (string) $request->query('period', now()->format('Y-m'));
         $status = (string) $request->query('status', '');
         $search = trim((string) $request->query('search', ''));
         $bounds = Format::resolvePeriod($period);
@@ -102,8 +102,7 @@ class ClientController extends Controller
             'transaction_amount' => ['required', 'string'],
             'status' => ['required', Rule::in(Job::STATUSES)],
             'preparation_status' => ['nullable', Rule::in(Job::PREPARATION_STATUSES)],
-            'crew_member_ids' => ['nullable', 'array'],
-            'crew_member_ids.*' => ['integer', 'exists:crew_members,id'],
+            'crew_names' => ['nullable', 'string', 'max:500'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -160,18 +159,26 @@ class ClientController extends Controller
                 'notes' => 'Pekerjaan dibuat melalui Database Klien',
             ]);
 
-            foreach ($validated['crew_member_ids'] ?? [] as $crewId) {
-                $crew = CrewMember::query()->find($crewId);
-                if ($crew) {
-                    JobCrew::query()->create([
-                        'job_id' => $job->id,
-                        'crew_member_id' => $crew->id,
-                        'position' => $crew->default_position,
-                        'fee' => 0,
-                        'assigned_date' => $job->job_date->toDateString(),
-                        'payment_status' => 'Belum Dibayar',
-                    ]);
+            $crewNames = preg_split('/[,\n;]+/', (string) ($validated['crew_names'] ?? '')) ?: [];
+            foreach ($crewNames as $crewName) {
+                $crewName = trim($crewName);
+                if ($crewName === '') {
+                    continue;
                 }
+
+                $crew = CrewMember::query()->firstOrCreate(
+                    ['name' => $crewName],
+                    ['default_position' => 'Kru Tambahan', 'is_active' => true]
+                );
+
+                JobCrew::query()->create([
+                    'job_id' => $job->id,
+                    'crew_member_id' => $crew->id,
+                    'position' => $crew->default_position,
+                    'fee' => 0,
+                    'assigned_date' => $job->job_date->toDateString(),
+                    'payment_status' => 'Belum Dibayar',
+                ]);
             }
 
             $this->activityLogService->log('client_job_created', 'Database Klien', "Klien & pekerjaan dibuat: {$client->name} ({$job->job_code})", $job);
@@ -184,6 +191,12 @@ class ClientController extends Controller
         if ($refererPath === $dashboardPath && $job instanceof Job) {
             return redirect()
                 ->route('dashboard', ['period' => $job->job_date->format('Y-m')])
+                ->with('success', 'Data klien & pekerjaan berhasil disimpan.');
+        }
+
+        if ($job instanceof Job) {
+            return redirect()
+                ->route('clients.index', ['period' => $job->job_date->format('Y-m')])
                 ->with('success', 'Data klien & pekerjaan berhasil disimpan.');
         }
 
@@ -222,7 +235,6 @@ class ClientController extends Controller
                 'client_code' => $job->client->client_code,
                 'name' => $job->client->name,
                 'whatsapp' => $job->client->whatsapp,
-                'masked_whatsapp' => $job->client->maskedWhatsapp(),
                 'whatsapp_url' => $job->client->whatsappUrl(),
                 'email' => $job->client->email,
                 'city' => $job->client->city,

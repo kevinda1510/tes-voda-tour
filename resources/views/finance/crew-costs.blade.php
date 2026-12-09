@@ -53,8 +53,9 @@
                     <option value="Belum Dibayar" @selected($paymentStatus === 'Belum Dibayar')>Belum Dibayar</option>
                 </select>
                 <select name="period" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2">
-                    <option value="2026-11" @selected($period === '2026-11')>November 2026</option>
-                    <option value="2026-12" @selected($period === '2026-12')>Desember 2026</option>
+                    @foreach($periodOptions as $periodValue => $label)
+                        <option value="{{ $periodValue }}" @selected($period === $periodValue)>{{ $label }}</option>
+                    @endforeach
                     <option value="all" @selected($period === 'all')>Semua Periode</option>
                 </select>
                 <a href="{{ route('reports.excel', ['type' => 'crew', 'period' => $period]) }}" class="rounded-lg bg-[#F4F6F7] border border-[#E5E9ED] flex items-center justify-center py-2 font-medium">Export ↓</a>
@@ -120,11 +121,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-[#64748B] mb-1">Nama kru</label>
-                            <select name="crew_member_id" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
-                                @foreach($crewMembers as $cm)
-                                    <option value="{{ $cm->id }}">{{ $cm->name }} ({{ $cm->default_position }})</option>
-                                @endforeach
-                            </select>
+                            <input type="text" name="crew_name" required maxlength="120" placeholder="Masukkan nama kru" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-[#64748B] mb-1">Posisi</label>

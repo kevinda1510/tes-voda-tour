@@ -23,11 +23,18 @@ class CrewCostController extends Controller
 
     public function index(Request $request): View
     {
-        $period = (string) $request->query('period', '2026-11');
+        $period = (string) $request->query('period', now()->format('Y-m'));
         $position = (string) $request->query('position', '');
         $paymentStatus = (string) $request->query('payment_status', '');
         $search = trim((string) $request->query('search', ''));
         $bounds = Format::resolvePeriod($period);
+        $periodOptions = collect(['2026-11', '2026-12', now()->format('Y-m'), $bounds['period']])
+            ->filter(static fn (string $periodOption): bool => preg_match('/^\d{4}-\d{2}$/', $periodOption) === 1)
+            ->unique()
+            ->sortDesc()
+            ->mapWithKeys(static fn (string $periodOption): array => [
+                $periodOption => Format::resolvePeriod($periodOption)['label'],
+            ]);
 
         $baseQuery = JobCrew::query()
             ->with(['job.client', 'crewMember'])
@@ -53,11 +60,11 @@ class CrewCostController extends Controller
             ->get();
 
         $jobs = Job::query()->with('client')->where('status', '!=', 'Dibatalkan')->orderByDesc('job_date')->get();
-        $crewMembers = CrewMember::query()->where('is_active', true)->orderBy('name')->get();
 
         return view('finance.crew-costs', [
             'period' => $bounds['period'],
             'periodLabel' => $bounds['label'],
+            'periodOptions' => $periodOptions,
             'position' => $position,
             'paymentStatus' => $paymentStatus,
             'search' => $search,
@@ -70,7 +77,6 @@ class CrewCostController extends Controller
             'jobsCount' => $allForStats->pluck('job_id')->unique()->count(),
             'positionsCount' => $allForStats->pluck('position')->unique()->count(),
             'jobs' => $jobs,
-            'crewMembers' => $crewMembers,
         ]);
     }
 
@@ -93,7 +99,7 @@ class CrewCostController extends Controller
 
         $fee = Format::parseCurrency($validated['fee']);
 
-        DB::transaction(function () use ($validated, $fee, $request): void {
+        $assignment = DB::transaction(function () use ($validated, $fee, $request): JobCrew {
             if (! empty($validated['crew_member_id'])) {
                 $crewMember = CrewMember::query()->findOrFail($validated['crew_member_id']);
             } else {
@@ -126,9 +132,13 @@ class CrewCostController extends Controller
             }
 
             $this->activityLogService->log('crew_cost_added', 'Biaya Kru', "Biaya kru {$crewMember->name} ({$validated['position']}) dicatat: ".Format::rupiah($fee), $assignment);
+
+            return $assignment;
         });
 
-        return back()->with('success', 'Biaya kru berhasil ditambahkan.');
+        return redirect()
+            ->route('crew-costs.index', ['period' => $assignment->assigned_date->format('Y-m')])
+            ->with('success', 'Biaya kru berhasil ditambahkan.');
     }
 
     public function pay(Request $request, JobCrew $jobCrew): RedirectResponse

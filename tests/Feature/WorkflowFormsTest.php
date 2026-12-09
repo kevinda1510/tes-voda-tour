@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Client;
+use App\Models\CrewMember;
 use App\Models\Job;
+use App\Models\JobCrew;
 use App\Models\OperationalExpense;
 use App\Models\Role;
 use App\Models\User;
@@ -86,6 +88,44 @@ class WorkflowFormsTest extends TestCase
         $this->get(route('operational-expenses.index'))
             ->assertOk()
             ->assertSee('Bensin armada Desember')
+            ->assertSee('Desember 2026');
+    }
+
+    public function test_crew_cost_is_saved_and_visible_in_its_month_after_creation(): void
+    {
+        $this->travelTo('2026-12-08 10:00:00');
+        $user = $this->createAdmin();
+        $job = $this->createJob('VT-2612-103');
+
+        $this->actingAs($user)
+            ->from(route('crew-costs.index', ['period' => '2026-11']))
+            ->post(route('crew-costs.store'), [
+                'job_id' => $job->id,
+                'crew_name' => 'Kru Contoh Desember',
+                'position' => 'FG',
+                'assigned_date' => now()->toDateString(),
+                'fee' => '350000',
+                'payment_status' => 'Belum Dibayar',
+            ])
+            ->assertRedirect(route('crew-costs.index', ['period' => '2026-12']))
+            ->assertSessionHas('success', 'Biaya kru berhasil ditambahkan.');
+
+        $crewMember = CrewMember::query()
+            ->where('name', 'Kru Contoh Desember')
+            ->firstOrFail();
+
+        $assignment = JobCrew::query()
+            ->where('job_id', $job->id)
+            ->where('crew_member_id', $crewMember->id)
+            ->firstOrFail();
+
+        $this->assertModelExists($assignment);
+        $this->assertSame('2026-12-08', $assignment->assigned_date->toDateString());
+        $this->assertSame(350000, $assignment->fee);
+
+        $this->get(route('crew-costs.index'))
+            ->assertOk()
+            ->assertSee('Kru Contoh Desember')
             ->assertSee('Desember 2026');
     }
 

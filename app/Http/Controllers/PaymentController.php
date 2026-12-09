@@ -24,7 +24,7 @@ class PaymentController extends Controller
 
     public function receivables(Request $request): View
     {
-        $period = (string) $request->query('period', '2026-11');
+        $period = (string) $request->query('period', now()->format('Y-m'));
         $tab = (string) $request->query('tab', 'unpaid'); // unpaid | paid | all
         $paymentStatusFilter = (string) $request->query('payment_status', '');
         $selectedJobId = $request->query('job_id');

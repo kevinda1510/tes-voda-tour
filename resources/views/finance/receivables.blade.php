@@ -4,11 +4,27 @@
         correctOpen: false,
         selectedJobId: '{{ $selectedJob?->id }}',
         selectedAmount: '{{ $selectedJob?->remainingBalance() ?? 0 }}',
+        jobSummaries: @js($allJobs->mapWithKeys(static fn ($job) => [
+            (string) $job->id => [
+                'transaction_amount' => (int) $job->transaction_amount,
+                'paid_amount' => $job->totalPaid(),
+                'remaining_balance' => $job->remainingBalance(),
+            ],
+        ])->all()),
         correctForm: { id: null, payment_date: '', amount: '', method: 'Transfer Bank', verification_status: 'Terverifikasi', notes: '' },
         openPay(jobId, remaining) {
             this.selectedJobId = String(jobId);
             this.selectedAmount = String(remaining);
             this.payOpen = true;
+        },
+        syncSelectedJob() {
+            const summary = this.jobSummaries[this.selectedJobId];
+            if (summary) {
+                this.selectedAmount = String(summary.remaining_balance);
+            }
+        },
+        formatRp(val) {
+            return 'Rp' + Number(val || 0).toLocaleString('id-ID');
         },
         openCorrection(p) {
             this.correctForm = { ...p };
@@ -69,8 +85,8 @@
                 <form method="GET" action="{{ route('receivables.index') }}" class="flex flex-wrap items-center gap-2 text-xs">
                     <input type="hidden" name="tab" value="{{ $tab }}">
                     <select name="period" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-1.5">
+                        <option value="{{ now()->format('Y-m') }}" @selected($period === now()->format('Y-m'))>{{ \App\Support\Format::dateId(now(), 'month_year') }}</option>
                         <option value="2026-11" @selected($period === '2026-11')>November 2026</option>
-                        <option value="2026-12" @selected($period === '2026-12')>Desember 2026</option>
                         <option value="all" @selected($period === 'all')>Semua Periode</option>
                     </select>
                     <select name="payment_status" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-1.5">
@@ -201,11 +217,23 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-medium text-[#64748B] mb-1">Klien / Pekerjaan</label>
-                            <select name="job_id" x-model="selectedJobId" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                            <select name="job_id" x-model="selectedJobId" @change="syncSelectedJob()" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                                 @foreach($allJobs as $j)
                                     <option value="{{ $j->id }}">{{ $j->client?->name }} · Sisa {{ \App\Support\Format::rupiah($j->remainingBalance()) }}</option>
                                 @endforeach
                             </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-[#64748B] mb-1">Nominal transaksi</label>
+                            <input type="text" :value="formatRp(jobSummaries[selectedJobId]?.transaction_amount)" readonly class="w-full rounded-lg border border-[#E5E9ED] bg-[#F4F6F7] px-3 py-2 text-sm text-[#64748B]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-[#64748B] mb-1">Sudah dibayar</label>
+                            <input type="text" :value="formatRp(jobSummaries[selectedJobId]?.paid_amount)" readonly class="w-full rounded-lg border border-[#E5E9ED] bg-[#F4F6F7] px-3 py-2 text-sm text-[#64748B]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-[#64748B] mb-1">Sisa piutang</label>
+                            <input type="text" :value="formatRp(jobSummaries[selectedJobId]?.remaining_balance)" readonly class="w-full rounded-lg border border-[#E5E9ED] bg-[#F4F6F7] px-3 py-2 text-sm text-[#64748B]">
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-[#64748B] mb-1">Tanggal bayar</label>

@@ -7,6 +7,7 @@ use App\Models\CrewMember;
 use App\Models\Job;
 use App\Models\JobCrew;
 use App\Models\OperationalExpense;
+use App\Models\Payment;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,6 +59,37 @@ class WorkflowFormsTest extends TestCase
             'payment_stage' => 'DP pertama',
             'amount' => 250000,
         ]);
+    }
+
+    public function test_receivables_modal_has_transaction_paid_remaining_and_current_payment_values(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $user = $this->createAdmin();
+        $job = $this->createJob('VT-2612-104');
+        $job->update(['transaction_amount' => 1000000]);
+
+        Payment::query()->create([
+            'payment_code' => 'PAY-2612-TEST',
+            'job_id' => $job->id,
+            'client_id' => $job->client_id,
+            'payment_date' => '2026-12-09',
+            'amount' => 400000,
+            'payment_stage' => 'DP pertama',
+            'method' => 'Transfer Bank',
+            'verification_status' => 'Terverifikasi',
+            'recorded_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('receivables.index', ['period' => '2026-12', 'job_id' => $job->id]))
+            ->assertOk()
+            ->assertSee('Nominal transaksi')
+            ->assertSee('Sudah dibayar')
+            ->assertSee('Sisa piutang')
+            ->assertSee('Nominal pembayaran (Rp)')
+            ->assertSee('600000', false)
+            ->assertSee('x-model="selectedAmount"', false)
+            ->assertSee('@change="syncSelectedJob()"', false);
     }
 
     public function test_operational_expense_is_saved_and_visible_in_its_month_after_creation(): void

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Client;
 use App\Models\Job;
 use App\Models\JobCrew;
-use App\Models\Payment;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\FinanceService;
@@ -180,5 +179,53 @@ class ClientControllerTest extends TestCase
             'payment_stage' => 'DP pertama',
             'verification_status' => 'Terverifikasi',
         ]);
+    }
+
+    public function test_edit_client_updates_paid_amount_and_status_dropdown_is_available(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-EDIT-001',
+            'name' => 'Klien Edit',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-EDIT-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Edit',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 18000000,
+            'status' => 'Penawaran',
+            'preparation_status' => 'Belum Disiapkan',
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('clients.update', $job), [
+                'name' => 'Klien Edit',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '18000000',
+                'paid_amount' => '7000000',
+                'status' => 'Terjadwal',
+            ])
+            ->assertRedirect();
+
+        $job->refresh();
+
+        $this->assertSame('Terjadwal', $job->status);
+        $this->assertSame(7000000, $job->totalPaid());
+        $this->assertSame(11000000, $job->remainingBalance());
+
+        $this->get(route('clients.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSee('name="paid_amount"', false)
+            ->assertSee('name="status"', false);
     }
 }

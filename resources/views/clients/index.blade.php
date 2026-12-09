@@ -368,6 +368,10 @@
                         <input type="text" name="transaction_amount" x-model="editForm.transaction_amount" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
                     <div>
+                        <label class="block text-xs font-medium text-[#64748B] mb-1">Sudah dibayar (Rp)</label>
+                        <input type="text" name="paid_amount" x-model="editForm.paid_amount" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                    </div>
+                    <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Kota</label>
                         <input type="text" name="city" x-model="editForm.city" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
@@ -469,7 +473,7 @@
                     detailData: {},
                     importPreview: null,
                     skipInvalid: false,
-                    editForm: { job_id: null, name: '', whatsapp: '', job_type: '', job_date: '', transaction_amount: '', city: '', status: '', preparation_status: '', cancellation_reason: '' },
+                    editForm: { job_id: null, name: '', whatsapp: '', job_type: '', job_date: '', transaction_amount: '', paid_amount: '', city: '', status: '', preparation_status: '', cancellation_reason: '' },
                     formatRp(val) {
                         return 'Rp' + Number(val || 0).toLocaleString('id-ID');
                     },
@@ -489,6 +493,7 @@
                             job_type: this.detailData.job.job_type,
                             job_date: this.detailData.job.job_date,
                             transaction_amount: String(this.detailData.job.transaction_amount),
+                            paid_amount: String(this.detailData.job.total_paid),
                             city: this.detailData.job.city === '-' ? '' : this.detailData.job.city,
                             status: this.detailData.job.status,
                             preparation_status: this.detailData.job.preparation_status,

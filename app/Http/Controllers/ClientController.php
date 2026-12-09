@@ -6,8 +6,8 @@ use App\Models\Client;
 use App\Models\CrewMember;
 use App\Models\Job;
 use App\Models\JobCrew;
-use App\Models\Payment;
 use App\Models\JobStatusHistory;
+use App\Models\Payment;
 use App\Services\ActivityLogService;
 use App\Services\ClientImportService;
 use App\Services\FinanceService;
@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -134,7 +135,7 @@ class ClientController extends Controller
             $amount = Format::parseCurrency($validated['transaction_amount']);
             $paidAmount = Format::parseCurrency($validated['paid_amount'] ?? 0);
             if ($paidAmount > $amount) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
+                throw ValidationException::withMessages([
                     'paid_amount' => 'Sudah dibayar tidak boleh melebihi nominal transaksi.',
                 ]);
             }
@@ -297,6 +298,7 @@ class ClientController extends Controller
             'job_type' => ['required', Rule::in(Job::TYPES)],
             'job_date' => ['required', 'date'],
             'transaction_amount' => ['required', 'string'],
+            'paid_amount' => ['nullable', 'string'],
             'city' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
             'needs_detail' => ['nullable', 'string'],
@@ -309,6 +311,17 @@ class ClientController extends Controller
         ]);
 
         DB::transaction(function () use ($validated, $job, $request): void {
+            $transactionAmount = Format::parseCurrency($validated['transaction_amount']);
+            $paidAmount = array_key_exists('paid_amount', $validated)
+                ? Format::parseCurrency($validated['paid_amount'])
+                : $job->totalPaid();
+
+            if ($paidAmount > $transactionAmount) {
+                throw ValidationException::withMessages([
+                    'paid_amount' => 'Sudah dibayar tidak boleh melebihi nominal transaksi.',
+                ]);
+            }
+
             $job->client->update([
                 'name' => $validated['name'],
                 'whatsapp' => $validated['whatsapp'] ?? $job->client->whatsapp,
@@ -323,7 +336,7 @@ class ClientController extends Controller
                 'title' => $validated['name'],
                 'job_type' => $validated['job_type'],
                 'job_date' => $validated['job_date'],
-                'transaction_amount' => Format::parseCurrency($validated['transaction_amount']),
+                'transaction_amount' => $transactionAmount,
                 'city' => $validated['city'] ?? null,
                 'location' => $validated['location'] ?? $job->location,
                 'needs_detail' => $validated['needs_detail'] ?? null,
@@ -341,6 +354,48 @@ class ClientController extends Controller
                     'to_status' => $newStatus,
                     'notes' => $validated['cancellation_reason'] ?? 'Perubahan status pekerjaan',
                 ]);
+            }
+
+            $currentPaidAmount = (int) $job->payments()
+                ->where('verification_status', '!=', 'Ditolak')
+                ->sum('amount');
+            $paymentDifference = $paidAmount - $currentPaidAmount;
+
+            if ($paymentDifference > 0) {
+                $paymentSeq = (int) Payment::withTrashed()->max('id') + 1;
+                Payment::query()->create([
+                    'payment_code' => 'PAY-'.now()->format('ym').'-'.str_pad((string) $paymentSeq, 4, '0', STR_PAD_LEFT),
+                    'job_id' => $job->id,
+                    'client_id' => $job->client_id,
+                    'payment_date' => $job->job_date,
+                    'amount' => $paymentDifference,
+                    'payment_stage' => $paidAmount >= $transactionAmount ? 'Pembayaran' : 'Pembayaran',
+                    'method' => 'Transfer Bank',
+                    'verification_status' => 'Terverifikasi',
+                    'is_overpayment_confirmed' => false,
+                    'notes' => 'Penyesuaian sudah dibayar saat mengedit klien',
+                    'recorded_by' => $request->user()->id,
+                ]);
+            } elseif ($paymentDifference < 0) {
+                $excessToRemove = abs($paymentDifference);
+                $verifiedPayments = $job->payments()
+                    ->where('verification_status', '!=', 'Ditolak')
+                    ->orderByDesc('id')
+                    ->get();
+
+                foreach ($verifiedPayments as $payment) {
+                    if ($excessToRemove <= 0) {
+                        break;
+                    }
+
+                    if ($payment->amount <= $excessToRemove) {
+                        $excessToRemove -= (int) $payment->amount;
+                        $payment->delete();
+                    } else {
+                        $payment->update(['amount' => (int) $payment->amount - $excessToRemove]);
+                        $excessToRemove = 0;
+                    }
+                }
             }
 
             $this->activityLogService->log('client_job_updated', 'Database Klien', "Data klien/pekerjaan diperbarui: {$job->client->name} ({$job->job_code})", $job);

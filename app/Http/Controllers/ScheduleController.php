@@ -89,7 +89,7 @@ class ScheduleController extends Controller
 
         // Unprepared jobs alert
         $unpreparedJobs = $allScheduled
-            ->filter(static fn (Job $j): bool => $j->preparation_status !== 'Semua Siap')
+            ->filter(static fn (Job $j): bool => $j->preparation_status === 'Belum Ploting Kru')
             ->values();
 
         // Nearest upcoming jobs

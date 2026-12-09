@@ -204,6 +204,22 @@ class WorkflowFormsTest extends TestCase
             ->assertDontSee('Jadwalkan pekerjaan');
     }
 
+    public function test_schedule_readiness_alert_only_counts_jobs_without_crew_plotting(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $user = $this->createAdmin();
+
+        $this->createJob('VT-2612-110');
+        $this->createJob('VT-2612-111')->update(['preparation_status' => 'Selesai']);
+        $this->createJob('VT-2612-112')->update(['preparation_status' => 'Semua Siap']);
+        $this->createJob('VT-2612-113')->update(['preparation_status' => 'Dibatalkan']);
+
+        $this->actingAs($user)
+            ->get(route('schedules.index', ['view' => 'month', 'date' => '2026-12-10']))
+            ->assertOk()
+            ->assertSee('1 Pekerjaan Belum Sepenuhnya Siap');
+    }
+
     public function test_jobs_cannot_be_created_from_schedule_page(): void
     {
         $user = $this->createAdmin();
@@ -260,7 +276,7 @@ class WorkflowFormsTest extends TestCase
             'job_date' => '2026-12-10',
             'transaction_amount' => 1000000,
             'status' => 'Terjadwal',
-            'preparation_status' => 'Belum Disiapkan',
+            'preparation_status' => 'Belum Ploting Kru',
         ]);
     }
 }

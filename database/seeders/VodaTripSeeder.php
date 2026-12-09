@@ -278,7 +278,7 @@ class VodaTripSeeder extends Seeder
                 'needs_detail' => 'Dokumentasi event',
                 'transaction_amount' => 4500000,
                 'status' => 'Dibatalkan',
-                'preparation_status' => 'Belum Disiapkan',
+                'preparation_status' => 'Belum Ploting Kru',
                 'cancellation_reason' => 'Penawaran Rp4.500.000 · transaksi tidak terealisasi. Dikecualikan dari omzet, biaya, laba, dan piutang.',
                 'created_by' => $fadly->id,
             ]
@@ -368,7 +368,7 @@ class VodaTripSeeder extends Seeder
                 'date' => '2026-11-25',
                 'city' => 'Jakarta',
                 'source' => 'Instagram',
-                'status' => 'Edit Belum Selesai',
+                'status' => 'Edit belum selesai',
                 'tx' => 8750000,
                 'payments' => [
                     ['date' => '2026-11-25', 'stage' => 'DP pertama', 'amount' => 6250000],
@@ -413,7 +413,7 @@ class VodaTripSeeder extends Seeder
                 'date' => '2026-11-30',
                 'city' => 'Kep. Seribu',
                 'source' => 'Website',
-                'status' => 'Sedang Dikerjakan',
+                'status' => 'Berjalan',
                 'tx' => 6200000,
                 'payments' => [
                     ['date' => '2026-11-26', 'stage' => 'DP pertama', 'amount' => 4700000],
@@ -457,7 +457,7 @@ class VodaTripSeeder extends Seeder
                 'date' => '2026-11-29',
                 'city' => 'Depok',
                 'source' => 'Referensi Teman',
-                'status' => 'Edit Belum Selesai',
+                'status' => 'Edit belum selesai',
                 'tx' => 5220000,
                 'payments' => [
                     ['date' => '2026-11-29', 'stage' => 'Pelunasan', 'amount' => 5220000],
@@ -579,13 +579,13 @@ class VodaTripSeeder extends Seeder
         // 7. December 2026 Calendar Scheduled Jobs (from Page 5 & Pages 116-123)
         $decJobs = [
             ['client_code' => 'CL-2612-001', 'job_code' => 'VT-2612-001', 'client' => 'PT Langit Indonesia', 'title' => 'Gathering PT Langit Indonesia', 'type' => 'Dokumentasi Gathering', 'date' => '2026-12-04', 'start' => '08:00:00', 'end' => '17:00:00', 'city' => 'Bandung', 'status' => 'Terjadwal', 'prep' => 'Semua Siap', 'crew' => [$crewFadly, $crewDalfa], 'tx' => 18000000],
-            ['client_code' => 'CL-2612-002', 'job_code' => 'VT-2612-002', 'client' => 'Medika Group', 'title' => 'Dokumentasi seminar Medika', 'type' => 'Dokumentasi Seminar', 'date' => '2026-12-06', 'start' => '09:00:00', 'end' => '15:00:00', 'city' => 'Jakarta', 'status' => 'Terjadwal', 'prep' => 'Sedang Dipersiapkan', 'crew' => [$crewAdinda, $crewFadly], 'tx' => 12000000],
-            ['client_code' => 'CL-2612-003', 'job_code' => 'VT-2612-003', 'client' => 'Cakrawala Event', 'title' => 'Editing Cakrawala', 'type' => 'Videografi', 'date' => '2026-12-08', 'start' => '09:00:00', 'end' => '17:00:00', 'city' => 'Jakarta', 'status' => 'Edit Belum Selesai', 'prep' => 'Semua Siap', 'crew' => [$crewDalfa], 'tx' => 0],
+            ['client_code' => 'CL-2612-002', 'job_code' => 'VT-2612-002', 'client' => 'Medika Group', 'title' => 'Dokumentasi seminar Medika', 'type' => 'Dokumentasi Seminar', 'date' => '2026-12-06', 'start' => '09:00:00', 'end' => '15:00:00', 'city' => 'Jakarta', 'status' => 'Terjadwal', 'prep' => 'Belum Ploting Kru', 'crew' => [$crewAdinda, $crewFadly], 'tx' => 12000000],
+            ['client_code' => 'CL-2612-003', 'job_code' => 'VT-2612-003', 'client' => 'Cakrawala Event', 'title' => 'Editing Cakrawala', 'type' => 'Videografi', 'date' => '2026-12-08', 'start' => '09:00:00', 'end' => '17:00:00', 'city' => 'Jakarta', 'status' => 'Edit belum selesai', 'prep' => 'Semua Siap', 'crew' => [$crewDalfa], 'tx' => 0],
             ['client_code' => 'CL-2612-004', 'job_code' => 'VT-2612-004', 'client' => 'Komunitas Ciwidey', 'title' => 'Travel Ciwidey', 'type' => 'Dokumentasi Travel', 'date' => '2026-12-11', 'start' => '06:00:00', 'end' => '18:00:00', 'city' => 'Bandung', 'status' => 'Terjadwal', 'prep' => 'Semua Siap', 'crew' => [$crewFadly, $crewDalfa], 'tx' => 9500000],
             ['client_code' => 'CL-2612-005', 'job_code' => 'VT-2612-005', 'client' => 'Karya Event', 'title' => 'Dokumentasi event', 'type' => 'Dokumentasi Event', 'date' => '2026-12-15', 'start' => '08:00:00', 'end' => '17:00:00', 'city' => 'Jakarta', 'status' => 'Terjadwal', 'prep' => 'Semua Siap', 'crew' => [$crewAdinda, $crewDalfa], 'tx' => 11000000],
-            ['client_code' => 'CL-2612-006', 'job_code' => 'VT-2612-006', 'client' => 'Karsa Digital', 'title' => 'Sewa VR · Karsa', 'type' => 'Sewa VR', 'date' => '2026-12-19', 'start' => '09:00:00', 'end' => '17:00:00', 'city' => 'Jakarta', 'status' => 'Terjadwal', 'prep' => 'Belum Disiapkan', 'crew' => [$crewFadly], 'tx' => 7500000],
+            ['client_code' => 'CL-2612-006', 'job_code' => 'VT-2612-006', 'client' => 'Karsa Digital', 'title' => 'Sewa VR · Karsa', 'type' => 'Sewa VR', 'date' => '2026-12-19', 'start' => '09:00:00', 'end' => '17:00:00', 'city' => 'Jakarta', 'status' => 'Terjadwal', 'prep' => 'Belum Ploting Kru', 'crew' => [$crewFadly], 'tx' => 7500000],
             ['client_code' => 'CL-2612-007', 'job_code' => 'VT-2612-007', 'client' => 'Nadira Family', 'title' => 'Wedding Nadira', 'type' => 'Wedding', 'date' => '2026-12-24', 'start' => '08:00:00', 'end' => '16:00:00', 'city' => 'Bogor', 'status' => 'Terjadwal', 'prep' => 'Semua Siap', 'crew' => [$crewAdinda, $crewDalfa], 'tx' => 14000000],
-            ['client_code' => 'CL-2612-008', 'job_code' => 'VT-2612-008', 'client' => 'PT Rimba Sentosa', 'title' => 'Drone mapping', 'type' => 'Mapping', 'date' => '2026-12-28', 'start' => '08:00:00', 'end' => '14:00:00', 'city' => 'Bogor', 'status' => 'Penawaran', 'prep' => 'Belum Disiapkan', 'crew' => [$crewFadly], 'tx' => 18000000],
+            ['client_code' => 'CL-2612-008', 'job_code' => 'VT-2612-008', 'client' => 'PT Rimba Sentosa', 'title' => 'Drone mapping', 'type' => 'Mapping', 'date' => '2026-12-28', 'start' => '08:00:00', 'end' => '14:00:00', 'city' => 'Bogor', 'status' => 'Nunggu DP', 'prep' => 'Belum Ploting Kru', 'crew' => [$crewFadly], 'tx' => 18000000],
         ];
 
         foreach ($decJobs as $dj) {

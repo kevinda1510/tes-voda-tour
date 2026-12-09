@@ -145,7 +145,7 @@
                                 <td class="py-3.5 px-3 text-right font-semibold tabular-nums {{ $rem > 0 ? 'text-[#D04A0A]' : 'text-[#172B3A]' }}">{{ \App\Support\Format::rupiah($rem) }}</td>
                                 <td class="py-3.5 px-3 text-right font-semibold text-emerald-700 tabular-nums">{{ \App\Support\Format::rupiah($job->netProfit()) }}</td>
                                 <td class="py-3.5 px-3 whitespace-nowrap text-[#64748B]">{{ \App\Support\Format::dateId($job->job_date) }}</td>
-                                <td class="py-3.5 px-3 text-emerald-700 font-medium">{{ $job->preparation_status }}</td>
+                                <td class="py-3.5 px-3"><x-status-badge :status="$job->preparation_status" /></td>
                                 <td class="py-3.5 px-3 text-[#172B3A]">{{ $job->crewNamesSummary() }}</td>
                                 <td class="py-3.5 px-3 text-[#172B3A]">{{ $job->city ?? '-' }}</td>
                                 <td class="py-3.5 px-3 text-[#64748B]">{{ $job->location ?? '-' }}</td>

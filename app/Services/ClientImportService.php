@@ -9,6 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -30,18 +31,16 @@ class ClientImportService
         'status',
     ];
 
-    public function __construct(private readonly ActivityLogService $activityLogService)
-    {
-    }
+    public function __construct(private readonly ActivityLogService $activityLogService) {}
 
     public function downloadTemplate(): StreamedResponse
     {
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Template Import Klien');
 
         foreach (self::REQUIRED_HEADERS as $idx => $header) {
-            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
             $sheet->setCellValue($col.'1', $header);
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
@@ -63,10 +62,10 @@ class ClientImportService
             'Instagram',
             'Inbound',
             'Foto, video, drone',
-            'Penawaran',
+            'Nunggu DP',
         ];
         foreach ($sample as $idx => $val) {
-            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
             $sheet->setCellValue($col.'2', $val);
         }
 
@@ -142,7 +141,7 @@ class ClientImportService
             $amount = Format::parseCurrency($get('nominal_transaksi'));
             $location = $get('lokasi_spesifik');
             $needs = $get('rincian_kebutuhan');
-            $status = $get('status') ?: 'Penawaran';
+            $status = $get('status') ?: 'Nunggu DP';
 
             if ($name === '') {
                 $errors[] = 'Nama klien wajib diisi';
@@ -263,7 +262,7 @@ class ClientImportService
                     'needs_detail' => $d['needs_detail'] ?: null,
                     'transaction_amount' => (int) $d['transaction_amount'],
                     'status' => $d['status'],
-                    'preparation_status' => 'Belum Disiapkan',
+                    'preparation_status' => 'Belum Ploting Kru',
                     'created_by' => Auth::id(),
                 ]);
 

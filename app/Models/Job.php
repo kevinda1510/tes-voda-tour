@@ -26,19 +26,20 @@ class Job extends Model
     ];
 
     public const STATUSES = [
-        'Penawaran',
-        'Follow Up',
         'Terjadwal',
-        'Sedang Dikerjakan',
-        'Edit Belum Selesai',
+        'Berjalan',
         'Selesai',
         'Dibatalkan',
+        'Edit belum selesai',
+        'Follow Up',
+        'Nunggu DP',
     ];
 
     public const PREPARATION_STATUSES = [
-        'Belum Disiapkan',
-        'Sedang Dipersiapkan',
+        'Selesai',
         'Semua Siap',
+        'Belum Ploting Kru',
+        'Dibatalkan',
     ];
 
     protected $fillable = [

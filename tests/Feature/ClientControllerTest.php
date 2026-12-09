@@ -37,7 +37,7 @@ class ClientControllerTest extends TestCase
                 'job_type' => 'Dokumentasi Gathering',
                 'job_date' => '2026-12-10',
                 'transaction_amount' => '18000000',
-                'status' => 'Penawaran',
+                'status' => 'Nunggu DP',
             ])
             ->assertRedirect(route('dashboard', ['period' => '2026-12']))
             ->assertSessionHas('success', 'Data klien & pekerjaan berhasil disimpan.');
@@ -70,7 +70,7 @@ class ClientControllerTest extends TestCase
                 'job_type' => 'Dokumentasi Gathering',
                 'job_date' => '2026-12-10',
                 'transaction_amount' => '18000000',
-                'status' => 'Penawaran',
+                'status' => 'Nunggu DP',
             ]);
 
         $response->assertRedirect(route('clients.index', ['period' => '2026-12']));
@@ -79,6 +79,7 @@ class ClientControllerTest extends TestCase
         $this->assertDatabaseHas('jobs', [
             'client_id' => $client->id,
             'title' => 'Klien Tanpa Judul',
+            'preparation_status' => 'Belum Ploting Kru',
         ]);
 
         $this->get(route('schedules.index', ['view' => 'day', 'date' => '2026-12-10']))
@@ -105,7 +106,7 @@ class ClientControllerTest extends TestCase
                 'job_type' => 'Dokumentasi Gathering',
                 'job_date' => '2026-12-10',
                 'transaction_amount' => '18000000',
-                'status' => 'Penawaran',
+                'status' => 'Nunggu DP',
             ])
             ->assertRedirect(route('clients.index', ['period' => '2026-12']))
             ->assertSessionHas('success', 'Data klien & pekerjaan berhasil disimpan.');
@@ -134,7 +135,7 @@ class ClientControllerTest extends TestCase
                 'job_type' => 'Dokumentasi Gathering',
                 'job_date' => '2026-12-10',
                 'transaction_amount' => '18000000',
-                'status' => 'Penawaran',
+                'status' => 'Nunggu DP',
                 'crew_names' => 'Fadly, Adinda',
             ])
             ->assertRedirect(route('clients.index', ['period' => '2026-12']));
@@ -168,7 +169,7 @@ class ClientControllerTest extends TestCase
                 'job_date' => '2026-12-10',
                 'transaction_amount' => '18000000',
                 'paid_amount' => '5000000',
-                'status' => 'Penawaran',
+                'status' => 'Nunggu DP',
             ])
             ->assertRedirect(route('clients.index', ['period' => '2026-12']));
 
@@ -205,7 +206,7 @@ class ClientControllerTest extends TestCase
                 'crew_names' => 'Fadly, Adinda',
                 'crew_cost' => '3000000',
                 'operational_cost' => '750000',
-                'status' => 'Penawaran',
+                'status' => 'Nunggu DP',
             ])
             ->assertRedirect(route('clients.index', ['period' => '2026-12']));
 
@@ -250,7 +251,7 @@ class ClientControllerTest extends TestCase
             'job_date' => '2026-12-10',
             'transaction_amount' => 1000000,
             'status' => 'Dibatalkan',
-            'preparation_status' => 'Belum Disiapkan',
+            'preparation_status' => 'Belum Ploting Kru',
         ]);
         Payment::query()->create([
             'payment_code' => 'PAY-CANCEL-001',
@@ -328,8 +329,8 @@ class ClientControllerTest extends TestCase
             'job_type' => 'Dokumentasi Gathering',
             'job_date' => '2026-12-10',
             'transaction_amount' => 18000000,
-            'status' => 'Penawaran',
-            'preparation_status' => 'Belum Disiapkan',
+            'status' => 'Nunggu DP',
+            'preparation_status' => 'Belum Ploting Kru',
         ]);
 
         $this->actingAs($user)
@@ -339,19 +340,37 @@ class ClientControllerTest extends TestCase
                 'job_date' => '2026-12-10',
                 'transaction_amount' => '18000000',
                 'paid_amount' => '7000000',
-                'status' => 'Terjadwal',
+                'status' => 'Berjalan',
+                'preparation_status' => 'Belum Ploting Kru',
             ])
             ->assertRedirect();
 
         $job->refresh();
 
-        $this->assertSame('Terjadwal', $job->status);
+        $this->assertSame('Berjalan', $job->status);
+        $this->assertSame('Belum Ploting Kru', $job->preparation_status);
         $this->assertSame(7000000, $job->totalPaid());
         $this->assertSame(11000000, $job->remainingBalance());
 
         $this->get(route('clients.index', ['period' => '2026-12']))
             ->assertOk()
             ->assertSee('name="paid_amount"', false)
-            ->assertSee('name="status"', false);
+            ->assertSee('name="status"', false)
+            ->assertSeeInOrder([
+                'value="Terjadwal">Terjadwal</option>',
+                'value="Berjalan">Berjalan</option>',
+                'value="Selesai">Selesai</option>',
+                'value="Dibatalkan">Dibatalkan</option>',
+                'value="Edit belum selesai">Edit belum selesai</option>',
+                'value="Follow Up">Follow Up</option>',
+                'value="Nunggu DP">Nunggu DP</option>',
+            ], false)
+            ->assertDontSee('value="Penawaran">Penawaran</option>', false)
+            ->assertSee('value="Selesai">Selesai</option>', false)
+            ->assertSee('value="Semua Siap">Semua Siap</option>', false)
+            ->assertSee('value="Belum Ploting Kru">Belum Ploting Kru</option>', false)
+            ->assertSee('value="Dibatalkan">Dibatalkan</option>', false)
+            ->assertSee('text-white bg-red-700 border-red-800', false)
+            ->assertSee('text-amber-900 bg-amber-100 border-amber-200', false);
     }
 }

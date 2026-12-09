@@ -103,8 +103,9 @@
                                         @foreach($dayJobs as $dj)
                                             @php
                                                 $cardColor = match($dj->preparation_status) {
-                                                    'Semua Siap' => $dj->status === 'Penawaran' ? 'bg-orange-50 text-[#D04A0A] border-orange-200' : 'bg-emerald-50 text-emerald-900 border-emerald-200',
-                                                    'Sedang Dipersiapkan', 'Belum Disiapkan' => $dj->status === 'Penawaran' ? 'bg-orange-50 text-[#D04A0A] border-orange-200' : 'bg-amber-50 text-amber-900 border-amber-200',
+                                                    'Selesai', 'Semua Siap' => $dj->status === 'Nunggu DP' ? 'bg-orange-50 text-[#D04A0A] border-orange-200' : 'bg-emerald-50 text-emerald-900 border-emerald-200',
+                                                    'Belum Ploting Kru' => 'bg-red-700 text-white border-red-800',
+                                                    'Dibatalkan' => 'bg-rose-50 text-rose-800 border-rose-200',
                                                     default => 'bg-slate-100 text-[#172B3A] border-slate-200',
                                                 };
                                             @endphp
@@ -120,7 +121,7 @@
                                                     class="w-full text-left p-2 rounded-lg border text-[11px] hover:opacity-90 transition cursor-pointer {{ $cardColor }}">
                                                 <div class="font-semibold truncate">{{ $dj->title }}</div>
                                                 <div class="text-[10px] opacity-80 truncate">{{ $dj->crewNamesSummary() }}</div>
-                                                <div class="text-[10px] font-medium mt-0.5">{{ $dj->preparation_status === 'Semua Siap' ? $dj->status : $dj->preparation_status }}</div>
+                                                <div class="text-[10px] font-medium mt-0.5">{{ in_array($dj->preparation_status, ['Selesai', 'Semua Siap'], true) ? $dj->status : $dj->preparation_status }}</div>
                                             </button>
                                         @endforeach
                                     </div>
@@ -134,7 +135,15 @@
                 {{-- Weekly or Daily Timeline View (matches Figma pages 18-19) --}}
                 <div class="space-y-4">
                     @forelse($jobs as $dj)
-                        <div class="rounded-xl border p-5 {{ $dj->preparation_status === 'Semua Siap' ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200' }}">
+                        @php
+                            $cardClass = match ($dj->preparation_status) {
+                                'Selesai', 'Semua Siap' => 'bg-emerald-50 border-emerald-200',
+                                'Belum Ploting Kru' => 'bg-red-50 border-red-200',
+                                'Dibatalkan' => 'bg-rose-50 border-rose-200',
+                                default => 'bg-slate-50 border-slate-200',
+                            };
+                        @endphp
+                        <div class="rounded-xl border p-5 {{ $cardClass }}">
                             <div class="text-xs font-semibold text-[#64748B]">
                                 {{ strtoupper(\App\Support\Format::dateId($dj->job_date, 'short_day')) }} · {{ $dj->start_time ? substr($dj->start_time, 0, 5) : '08:00' }}–{{ $dj->end_time ? substr($dj->end_time, 0, 5) : '17:00' }} WIB
                             </div>

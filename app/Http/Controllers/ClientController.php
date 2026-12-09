@@ -159,7 +159,7 @@ class ClientController extends Controller
                 'needs_detail' => $validated['needs_detail'] ?? null,
                 'transaction_amount' => $amount,
                 'status' => $validated['status'],
-                'preparation_status' => $validated['preparation_status'] ?? 'Belum Disiapkan',
+                'preparation_status' => $validated['preparation_status'] ?? 'Belum Ploting Kru',
                 'notes' => $validated['notes'] ?? null,
                 'created_by' => $request->user()->id,
             ]);

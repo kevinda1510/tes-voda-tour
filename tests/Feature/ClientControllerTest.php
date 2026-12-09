@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Client;
 use App\Models\Job;
 use App\Models\JobCrew;
+use App\Models\Payment;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\FinanceService;
@@ -144,5 +145,40 @@ class ClientControllerTest extends TestCase
             ->assertOk()
             ->assertSee('081234567890')
             ->assertSee('https://wa.me/6281234567890', false);
+    }
+
+    public function test_initial_paid_amount_is_saved_and_updates_remaining_balance(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('clients.store'), [
+                'name' => 'Klien Dengan DP',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '18000000',
+                'paid_amount' => '5000000',
+                'status' => 'Penawaran',
+            ])
+            ->assertRedirect(route('clients.index', ['period' => '2026-12']));
+
+        $job = Job::query()->whereHas('client', fn ($query) => $query->where('name', 'Klien Dengan DP'))->firstOrFail();
+
+        $this->assertSame(5000000, $job->totalPaid());
+        $this->assertSame(13000000, $job->remainingBalance());
+        $this->assertDatabaseHas('payments', [
+            'job_id' => $job->id,
+            'amount' => 5000000,
+            'payment_stage' => 'DP pertama',
+            'verification_status' => 'Terverifikasi',
+        ]);
     }
 }

@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\CrewMember;
 use App\Models\Job;
 use App\Models\JobCrew;
+use App\Models\Payment;
 use App\Models\JobStatusHistory;
 use App\Services\ActivityLogService;
 use App\Services\ClientImportService;
@@ -100,6 +101,7 @@ class ClientController extends Controller
             'location' => ['nullable', 'string', 'max:255'],
             'needs_detail' => ['nullable', 'string'],
             'transaction_amount' => ['required', 'string'],
+            'paid_amount' => ['nullable', 'string'],
             'status' => ['required', Rule::in(Job::STATUSES)],
             'preparation_status' => ['nullable', Rule::in(Job::PREPARATION_STATUSES)],
             'crew_names' => ['nullable', 'string', 'max:500'],
@@ -130,6 +132,12 @@ class ClientController extends Controller
             $jobSeq = (int) Job::withTrashed()->max('id') + 1;
             $dateCode = Carbon::parse($validated['job_date'])->format('ym');
             $amount = Format::parseCurrency($validated['transaction_amount']);
+            $paidAmount = Format::parseCurrency($validated['paid_amount'] ?? 0);
+            if ($paidAmount > $amount) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'paid_amount' => 'Sudah dibayar tidak boleh melebihi nominal transaksi.',
+                ]);
+            }
 
             $job = Job::query()->create([
                 'job_code' => 'VT-'.$dateCode.'-'.str_pad((string) $jobSeq, 3, '0', STR_PAD_LEFT),
@@ -158,6 +166,23 @@ class ClientController extends Controller
                 'to_status' => $job->status,
                 'notes' => 'Pekerjaan dibuat melalui Database Klien',
             ]);
+
+            if ($paidAmount > 0) {
+                $paymentSeq = (int) Payment::withTrashed()->max('id') + 1;
+                Payment::query()->create([
+                    'payment_code' => 'PAY-'.now()->format('ym').'-'.str_pad((string) $paymentSeq, 4, '0', STR_PAD_LEFT),
+                    'job_id' => $job->id,
+                    'client_id' => $client->id,
+                    'payment_date' => $job->job_date,
+                    'amount' => $paidAmount,
+                    'payment_stage' => $paidAmount >= $amount ? 'Pembayaran' : 'DP pertama',
+                    'method' => 'Transfer Bank',
+                    'verification_status' => 'Terverifikasi',
+                    'is_overpayment_confirmed' => false,
+                    'notes' => 'Pembayaran awal dicatat saat menambah klien',
+                    'recorded_by' => $request->user()->id,
+                ]);
+            }
 
             $crewNames = preg_split('/[,\n;]+/', (string) ($validated['crew_names'] ?? '')) ?: [];
             foreach ($crewNames as $crewName) {

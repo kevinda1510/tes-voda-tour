@@ -221,6 +221,11 @@
                         <input type="text" name="transaction_amount" required placeholder="18000000" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>
                     <div>
+                        <label class="block text-xs font-medium text-[#64748B] mb-1">Sudah dibayar (Rp)</label>
+                        <input type="text" name="paid_amount" placeholder="0" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                        <p class="mt-1 text-[11px] text-[#64748B]">Kosongkan atau isi 0 jika belum ada pembayaran.</p>
+                    </div>
+                    <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Kota / lokasi</label>
                         <input type="text" name="city" placeholder="Bandung" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                     </div>

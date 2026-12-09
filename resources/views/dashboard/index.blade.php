@@ -223,8 +223,6 @@
                     </div>
                 </div>
 
-                @endif
-
                 <div class="pt-4 border-t border-[#E5E9ED] grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <h3 class="text-xs font-bold text-[#12334F] uppercase tracking-wider mb-2">Kinerja Tim</h3>

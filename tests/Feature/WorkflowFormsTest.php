@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\CrewAssignmentService;
 use App\Services\FinanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
 
 class WorkflowFormsTest extends TestCase
@@ -372,6 +373,36 @@ class WorkflowFormsTest extends TestCase
             ->assertOk()
             ->assertSee('Refund Kru')
             ->assertSee('Rp100.000');
+    }
+
+    public function test_crew_reconciliation_reports_without_changes_and_fix_recalculates_status(): void
+    {
+        $user = $this->createAdmin();
+        $assignment = $this->createCrewAssignment('Crew Reconciliation');
+        $assignment->crewPayments()->create([
+            'amount' => 200000,
+            'paid_date' => '2026-12-11',
+            'method' => 'Transfer Bank',
+            'type' => CrewPayment::TYPE_PAYMENT,
+            'recorded_by' => $user->id,
+        ]);
+        $assignment->update([
+            'payment_status' => 'Lunas',
+            'paid_at' => '2026-12-11 12:00:00',
+        ]);
+
+        $reportExitCode = Artisan::call('crew:reconcile');
+
+        $this->assertSame(0, $reportExitCode);
+        $this->assertStringContainsString('nilai ledger bersih Rp200.000 tidak sama dengan honor Rp500.000', Artisan::output());
+        $this->assertSame('Lunas', $assignment->fresh()->payment_status);
+        $this->assertNotNull($assignment->fresh()->paid_at);
+
+        $fixExitCode = Artisan::call('crew:reconcile', ['--fix' => true]);
+
+        $this->assertSame(0, $fixExitCode);
+        $this->assertSame('Dibayar Sebagian', $assignment->fresh()->payment_status);
+        $this->assertNull($assignment->fresh()->paid_at);
     }
 
     public function test_admin_can_delete_an_operational_expense_and_audit_the_action(): void

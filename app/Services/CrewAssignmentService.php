@@ -380,12 +380,7 @@ class CrewAssignmentService
 
     private function recalculateWithinTransaction(JobCrew $jobCrew): void
     {
-        $paidAmount = $jobCrew->paidAmount();
-        $newStatus = match (true) {
-            $paidAmount <= 0 => 'Belum Dibayar',
-            $paidAmount < (int) $jobCrew->fee => 'Dibayar Sebagian',
-            default => 'Lunas',
-        };
+        $newStatus = $jobCrew->calculatedPaymentStatus();
 
         $jobCrew->payment_status = $newStatus;
         $jobCrew->paid_at = $newStatus === 'Lunas'

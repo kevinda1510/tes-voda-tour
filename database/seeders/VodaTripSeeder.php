@@ -19,11 +19,14 @@ use App\Models\Role;
 use App\Models\RoutineTask;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\CrewAssignmentService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 class VodaTripSeeder extends Seeder
 {
+    public function __construct(private readonly CrewAssignmentService $crewAssignmentService) {}
+
     public function run(bool $preserveAccounts = false): void
     {
         if ($preserveAccounts) {
@@ -249,6 +252,7 @@ class VodaTripSeeder extends Seeder
                     'paid_date' => $row['date'],
                     'method' => 'Transfer Bank',
                     'recorded_by' => $fadly->id,
+                    'type' => CrewPayment::TYPE_PAYMENT,
                 ]);
             }
 
@@ -564,6 +568,7 @@ class VodaTripSeeder extends Seeder
                             'method' => 'Transfer Bank',
                             'notes' => 'Transfer honor kru',
                             'recorded_by' => $fadly->id,
+                            'type' => CrewPayment::TYPE_PAYMENT,
                         ]);
                     }
                 }
@@ -588,7 +593,7 @@ class VodaTripSeeder extends Seeder
 
         // 7. December 2026 Calendar Scheduled Jobs (from Page 5 & Pages 116-123)
         $decJobs = [
-            ['client_code' => 'CL-2612-001', 'job_code' => 'VT-2612-001', 'client' => 'PT Langit Indonesia', 'title' => 'Gathering PT Langit Indonesia', 'type' => 'Dokumentasi Gathering', 'date' => '2026-12-04', 'start' => '08:00:00', 'end' => '17:00:00', 'city' => 'Bandung', 'status' => 'Terjadwal', 'prep' => 'Semua Siap', 'crew' => [$crewFadly, $crewDalfa], 'tx' => 18000000],
+            ['client_code' => 'CL-2612-001', 'job_code' => 'VT-2612-001', 'client' => 'PT Langit Indonesia', 'title' => 'Gathering PT Langit Indonesia', 'type' => 'Dokumentasi Gathering', 'date' => '2026-12-04', 'start' => '08:00:00', 'end' => '17:00:00', 'city' => 'Bandung', 'status' => 'Terjadwal', 'prep' => 'Semua Siap', 'crew' => [$crewFadly, $crewDalfa], 'partial_assignment' => ['crew' => $crewFadly, 'fee' => 1250000, 'paid' => 625000], 'tx' => 18000000],
             ['client_code' => 'CL-2612-002', 'job_code' => 'VT-2612-002', 'client' => 'Medika Group', 'title' => 'Dokumentasi seminar Medika', 'type' => 'Dokumentasi Seminar', 'date' => '2026-12-06', 'start' => '09:00:00', 'end' => '15:00:00', 'city' => 'Jakarta', 'status' => 'Terjadwal', 'prep' => 'Belum Ploting Kru', 'crew' => [$crewAdinda, $crewFadly], 'tx' => 12000000],
             ['client_code' => 'CL-2612-003', 'job_code' => 'VT-2612-003', 'client' => 'Cakrawala Event', 'title' => 'Editing Cakrawala', 'type' => 'Videografi', 'date' => '2026-12-08', 'start' => '09:00:00', 'end' => '17:00:00', 'city' => 'Jakarta', 'status' => 'Edit belum selesai', 'prep' => 'Semua Siap', 'crew' => [$crewDalfa], 'tx' => 0],
             ['client_code' => 'CL-2612-004', 'job_code' => 'VT-2612-004', 'client' => 'Komunitas Ciwidey', 'title' => 'Travel Ciwidey', 'type' => 'Dokumentasi Travel', 'date' => '2026-12-11', 'start' => '06:00:00', 'end' => '18:00:00', 'city' => 'Bandung', 'status' => 'Terjadwal', 'prep' => 'Semua Siap', 'crew' => [$crewFadly, $crewDalfa], 'tx' => 9500000],
@@ -631,15 +636,34 @@ class VodaTripSeeder extends Seeder
             );
 
             if ($job->crewAssignments()->count() === 0) {
+                $partialAssignment = $dj['partial_assignment'] ?? null;
                 foreach ($dj['crew'] as $member) {
-                    JobCrew::query()->create([
+                    $isPartialAssignment = $partialAssignment !== null
+                        && $partialAssignment['crew']->id === $member->id;
+                    $fee = $isPartialAssignment ? $partialAssignment['fee'] : 0;
+                    $paidAmount = $isPartialAssignment ? $partialAssignment['paid'] : null;
+
+                    $assignment = JobCrew::query()->create([
                         'job_id' => $job->id,
                         'crew_member_id' => $member->id,
                         'position' => $member->default_position,
-                        'fee' => 0,
+                        'fee' => $fee,
                         'assigned_date' => $dj['date'],
                         'payment_status' => 'Belum Dibayar',
+                        'notes' => $isPartialAssignment ? 'Contoh demo pembayaran sebagian; bukan tarif standar.' : null,
                     ]);
+
+                    if ($paidAmount !== null) {
+                        $this->crewAssignmentService->pay(
+                            $assignment,
+                            $paidAmount,
+                            $dj['date'],
+                            'Transfer Bank',
+                            null,
+                            'Contoh demo cicilan pembayaran honor.',
+                            $fadly
+                        );
+                    }
                 }
             }
         }

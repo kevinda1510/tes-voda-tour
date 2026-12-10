@@ -83,6 +83,17 @@ class JobCrew extends Model
         return max(0, (int) $netPaid);
     }
 
+    public function calculatedPaymentStatus(): string
+    {
+        $paidAmount = $this->paidAmount();
+
+        return match (true) {
+            $paidAmount <= 0 => 'Belum Dibayar',
+            $paidAmount < (int) $this->fee => 'Dibayar Sebagian',
+            default => 'Lunas',
+        };
+    }
+
     public function remainingAmount(): int
     {
         return max(0, (int) $this->fee - $this->paidAmount());

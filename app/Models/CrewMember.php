@@ -48,4 +48,9 @@ class CrewMember extends Model
     {
         return $this->hasMany(JobCrew::class);
     }
+
+    public function rates(): HasMany
+    {
+        return $this->hasMany(CrewRate::class);
+    }
 }

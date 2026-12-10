@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CrewPayment extends Model
 {
+    public const TYPE_PAYMENT = 'payment';
+
+    public const TYPE_REFUND = 'refund';
+
     protected $fillable = [
         'job_crew_id',
         'amount',
@@ -15,6 +20,7 @@ class CrewPayment extends Model
         'proof_path',
         'notes',
         'recorded_by',
+        'type',
     ];
 
     /**
@@ -36,5 +42,15 @@ class CrewPayment extends Model
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function scopePayments(Builder $query): Builder
+    {
+        return $query->where('type', self::TYPE_PAYMENT);
+    }
+
+    public function scopeRefunds(Builder $query): Builder
+    {
+        return $query->where('type', self::TYPE_REFUND);
     }
 }

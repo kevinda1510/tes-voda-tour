@@ -229,7 +229,7 @@ class ClientControllerTest extends TestCase
             ->assertSee('Rp750.000');
     }
 
-    public function test_cancelled_job_keeps_paid_amount_in_revenue_and_has_no_receivable(): void
+    public function test_cancelled_job_keeps_paid_amount_in_revenue_has_no_receivable_and_shows_overall_profit(): void
     {
         $role = Role::query()->create([
             'slug' => 'admin',
@@ -304,6 +304,7 @@ class ClientControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Klien Batal')
             ->assertSee('Rp500.000')
+            ->assertSee('Rp350.000')
             ->assertSee('bg-rose-50', false)
             ->assertSee('Rp0', false);
     }

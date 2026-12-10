@@ -58,6 +58,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::post('/klien/import/confirm', [ClientController::class, 'confirmImport'])->name('clients.import.confirm');
         Route::get('/klien/export/excel', [ClientController::class, 'exportExcel'])->name('clients.export.excel');
         Route::get('/klien/export/pdf', [ClientController::class, 'exportPdf'])->name('clients.export.pdf');
+        Route::patch('/klien/{job}/status', [ClientController::class, 'updateStatus'])->name('clients.status');
         Route::get('/klien/{job}', [ClientController::class, 'show'])->name('clients.show');
         Route::put('/klien/{job}', [ClientController::class, 'update'])->name('clients.update');
         Route::delete('/klien/{job}', [ClientController::class, 'destroy'])->name('clients.destroy')->middleware('role:admin');

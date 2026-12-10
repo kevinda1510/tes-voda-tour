@@ -1,4 +1,8 @@
 <x-layouts.app title="Database Klien" breadcrumb="Database Klien">
+    @php
+        $canManageClientJobs = auth()->user()->hasPermission('clients.manage')
+            || auth()->user()->hasPermission('jobs.manage');
+    @endphp
     <div x-data="clientDatabasePage()">
         {{-- Header --}}
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -125,7 +129,7 @@
                 </div>
             </form>
 
-            {{-- 20-Column Horizontal Scrollable Table (matches Figma page 6) --}}
+            {{-- Client jobs table --}}
             <div class="overflow-x-auto pb-2">
                 <table class="w-full text-left border-collapse min-w-[2100px] text-xs">
                     <thead>
@@ -148,6 +152,7 @@
                             <th class="py-3 px-3 text-right">Biaya lain-lain</th>
                             <th class="py-3 px-3">Nomor WhatsApp</th>
                             <th class="py-3 pl-3">Keterangan</th>
+                            <th class="py-3 pl-3 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E5E9ED]">
@@ -163,13 +168,46 @@
                                     <div class="text-[11px] text-[#64748B]">{{ $job->job_code }}</div>
                                 </td>
                                 <td class="py-3.5 px-3 text-[#172B3A]">{{ str_replace('Dokumentasi ', '', $job->job_type) }}</td>
-                                <td class="py-3.5 px-3"><x-status-badge :status="$job->status" /></td>
+                                <td class="py-3.5 px-3">
+                                    @if($canManageClientJobs)
+                                        <form method="POST" action="{{ route('clients.status', $job) }}" @click.stop>
+                                            @csrf
+                                            @method('PATCH')
+                                            <select name="status" aria-label="Status pekerjaan {{ $job->job_code }}"
+                                                    data-previous-value="{{ $job->status }}"
+                                                    @change.stop="changeInlineJobStatus($event, {{ $job->id }})"
+                                                    class="max-w-[150px] rounded-lg border border-[#E5E9ED] bg-white px-2.5 py-1.5 text-[11px] text-[#172B3A] focus:border-[#28596B] focus:outline-none">
+                                                @foreach(\App\Models\Job::STATUSES as $jobStatus)
+                                                    <option value="{{ $jobStatus }}" @selected($job->status === $jobStatus)>{{ $jobStatus }}</option>
+                                                @endforeach
+                                            </select>
+                                        </form>
+                                    @else
+                                        <x-status-badge :status="$job->status" />
+                                    @endif
+                                </td>
                                 <td class="py-3.5 px-3 text-right font-semibold text-[#172B3A] tabular-nums">{{ \App\Support\Format::rupiah($job->transaction_amount) }}</td>
                                 <td class="py-3.5 px-3 text-right text-[#172B3A] tabular-nums">{{ \App\Support\Format::rupiah($job->totalPaid()) }}</td>
                                 <td class="py-3.5 px-3 text-right font-semibold tabular-nums {{ $rem > 0 ? 'text-[#D04A0A]' : 'text-[#172B3A]' }}">{{ \App\Support\Format::rupiah($rem) }}</td>
                                 <td class="py-3.5 px-3 text-right font-semibold text-emerald-700 tabular-nums">{{ \App\Support\Format::rupiah($job->receivedNetProfit()) }}</td>
                                 <td class="py-3.5 px-3 whitespace-nowrap text-[#64748B]">{{ \App\Support\Format::dateId($job->job_date) }}</td>
-                                <td class="py-3.5 px-3"><x-status-badge :status="$job->preparation_status" /></td>
+                                <td class="py-3.5 px-3">
+                                    @if($canManageClientJobs)
+                                        <form method="POST" action="{{ route('clients.status', $job) }}" @click.stop>
+                                            @csrf
+                                            @method('PATCH')
+                                            <select name="preparation_status" aria-label="Status persiapan {{ $job->job_code }}"
+                                                    onchange="this.form.requestSubmit()"
+                                                    class="max-w-[170px] rounded-lg border border-[#E5E9ED] bg-white px-2.5 py-1.5 text-[11px] text-[#172B3A] focus:border-[#28596B] focus:outline-none">
+                                                @foreach(\App\Models\Job::PREPARATION_STATUSES as $preparationStatus)
+                                                    <option value="{{ $preparationStatus }}" @selected($job->preparation_status === $preparationStatus)>{{ $preparationStatus }}</option>
+                                                @endforeach
+                                            </select>
+                                        </form>
+                                    @else
+                                        <x-status-badge :status="$job->preparation_status" />
+                                    @endif
+                                </td>
                                 <td class="py-3.5 px-3 text-[#172B3A]">{{ $job->crewNamesSummary() }}</td>
                                 <td class="py-3.5 px-3 text-[#172B3A]">{{ $job->city ?? '-' }}</td>
                                 <td class="py-3.5 px-3 text-[#64748B]">{{ $job->location ?? '-' }}</td>
@@ -187,10 +225,31 @@
                                     @endif
                                 </td>
                                 <td class="py-3.5 pl-3 text-[#64748B]">{{ $job->notes ?? $job->client?->notes ?? '-' }}</td>
+                                <td class="py-3.5 pl-3">
+                                    <div class="flex items-center justify-end gap-2 whitespace-nowrap" @click.stop>
+                                        @if($canManageClientJobs)
+                                            <button type="button" @click="openEditFromRow({{ $job->id }})"
+                                                    class="rounded-lg border border-[#E5E9ED] px-3 py-1.5 text-[11px] font-semibold text-[#12334F] hover:bg-[#F4F6F7] cursor-pointer">
+                                                Edit
+                                            </button>
+                                        @endif
+                                        @if(auth()->user()->isAdmin())
+                                            <form method="POST" action="{{ route('clients.destroy', $job) }}"
+                                                  onsubmit="return confirm('Hapus pekerjaan klien ini?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit"
+                                                        class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">
+                                                    Hapus
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="20" class="py-10 text-center text-xs text-[#64748B]">Tidak ada data klien pada periode/filter ini.</td>
+                                <td colspan="19" class="py-10 text-center text-xs text-[#64748B]">Tidak ada data klien pada periode/filter ini.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -199,7 +258,7 @@
 
             <div class="mt-4 pt-3 border-t border-[#E5E9ED] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
                 <span>Menampilkan {{ $jobs->count() }} pekerjaan klien</span>
-                <span>20 kolom · Geser untuk informasi lengkap · Klik baris untuk detail</span>
+                <span>19 kolom · Geser untuk informasi lengkap · Klik baris untuk detail</span>
             </div>
         </div>
 
@@ -520,12 +579,38 @@
                         return 'Rp' + Number(val || 0).toLocaleString('id-ID');
                     },
                     async openDetail(jobId) {
+                        this.detailData = {};
                         const res = await fetch(`/klien/${jobId}`, { headers: { 'Accept': 'application/json' } });
                         if (res.ok) {
                             this.detailData = await res.json();
                             this.detailTab = 'info';
                             this.detailOpen = true;
+                            return true;
                         }
+                        return false;
+                    },
+                    async openEditFromRow(jobId) {
+                        if (! await this.openDetail(jobId)) {
+                            window.alert('Data klien gagal dimuat. Silakan coba kembali.');
+                            return;
+                        }
+                        this.openEditFromDetail();
+                    },
+                    async changeInlineJobStatus(event, jobId) {
+                        const statusSelect = event.target;
+
+                        if (statusSelect.value === 'Dibatalkan') {
+                            statusSelect.value = statusSelect.dataset.previousValue;
+                            if (! await this.openDetail(jobId)) {
+                                window.alert('Data klien gagal dimuat. Silakan coba kembali.');
+                                return;
+                            }
+                            this.openEditFromDetail();
+                            this.editForm.status = 'Dibatalkan';
+                            return;
+                        }
+
+                        statusSelect.form.requestSubmit();
                     },
                     openEditFromDetail() {
                         this.editForm = {

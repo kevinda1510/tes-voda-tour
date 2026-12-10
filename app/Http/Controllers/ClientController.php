@@ -488,6 +488,78 @@ class ClientController extends Controller
         return back()->with('success', 'Data pekerjaan klien berhasil dihapus.');
     }
 
+    public function updateStatus(Request $request, Job $job): RedirectResponse
+    {
+        if (! $request->user()->hasPermission('clients.manage') && ! $request->user()->hasPermission('jobs.manage')) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'status' => [
+                'required_without:preparation_status',
+                'nullable',
+                Rule::in(Job::STATUSES),
+            ],
+            'preparation_status' => [
+                'required_without:status',
+                'nullable',
+                Rule::in(Job::PREPARATION_STATUSES),
+            ],
+            'cancellation_reason' => ['required_if:status,Dibatalkan', 'nullable', 'string'],
+        ]);
+
+        $oldStatus = $job->status;
+        $oldPreparationStatus = $job->preparation_status;
+        $newStatus = $validated['status'] ?? $oldStatus;
+        $newPreparationStatus = $validated['preparation_status'] ?? $oldPreparationStatus;
+        $newCancellationReason = $newStatus === 'Dibatalkan'
+            ? ($validated['cancellation_reason'] ?? $job->cancellation_reason)
+            : null;
+
+        if (
+            $oldStatus === $newStatus
+            && $oldPreparationStatus === $newPreparationStatus
+            && $job->cancellation_reason === $newCancellationReason
+        ) {
+            return back()->with('success', 'Status pekerjaan tidak berubah.');
+        }
+
+        DB::transaction(function () use ($job, $request, $validated, $oldStatus, $oldPreparationStatus, $newStatus, $newPreparationStatus, $newCancellationReason): void {
+            $job->update([
+                'status' => $newStatus,
+                'preparation_status' => $newPreparationStatus,
+                'cancellation_reason' => $newCancellationReason,
+            ]);
+
+            if ($oldStatus !== $newStatus) {
+                JobStatusHistory::query()->create([
+                    'job_id' => $job->id,
+                    'user_id' => $request->user()->id,
+                    'from_status' => $oldStatus,
+                    'to_status' => $newStatus,
+                    'notes' => $validated['cancellation_reason'] ?? 'Perubahan status pekerjaan',
+                ]);
+            }
+
+            $this->activityLogService->log(
+                'client_job_status_updated',
+                'Database Klien',
+                "Status pekerjaan {$job->client?->name} ({$job->job_code}) diperbarui.",
+                $job,
+                [
+                    'status' => $oldStatus,
+                    'preparation_status' => $oldPreparationStatus,
+                ],
+                [
+                    'status' => $newStatus,
+                    'preparation_status' => $newPreparationStatus,
+                ]
+            );
+        });
+
+        return back()->with('success', 'Status pekerjaan berhasil diperbarui.');
+    }
+
     public function downloadTemplate(): StreamedResponse
     {
         return $this->clientImportService->downloadTemplate();

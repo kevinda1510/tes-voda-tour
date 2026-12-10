@@ -309,6 +309,278 @@ class ClientControllerTest extends TestCase
             ->assertSee('Rp0', false);
     }
 
+    public function test_quick_client_job_status_update_persists_status_and_history(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-QUICK-STATUS-001',
+            'name' => 'Klien Status Cepat',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-QUICK-STATUS-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Status Cepat',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Terjadwal',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->from(route('clients.index'))
+            ->patch(route('clients.status', $job), [
+                'status' => 'Berjalan',
+            ]);
+
+        $response->assertRedirect(route('clients.index'))
+            ->assertSessionHas('success', 'Status pekerjaan berhasil diperbarui.');
+        $this->assertDatabaseHas('jobs', [
+            'id' => $job->id,
+            'status' => 'Berjalan',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+        $this->assertDatabaseHas('job_status_histories', [
+            'job_id' => $job->id,
+            'user_id' => $user->id,
+            'from_status' => 'Terjadwal',
+            'to_status' => 'Berjalan',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'client_job_status_updated',
+            'subject_type' => Job::class,
+            'subject_id' => $job->id,
+        ]);
+    }
+
+    public function test_quick_preparation_status_update_preserves_job_status(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-QUICK-PREP-001',
+            'name' => 'Klien Persiapan Cepat',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-QUICK-PREP-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Persiapan Cepat',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Berjalan',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->from(route('clients.index'))
+            ->patch(route('clients.status', $job), [
+                'preparation_status' => 'Semua Siap',
+            ]);
+
+        $response->assertRedirect(route('clients.index'))
+            ->assertSessionHas('success', 'Status pekerjaan berhasil diperbarui.');
+        $this->assertDatabaseHas('jobs', [
+            'id' => $job->id,
+            'status' => 'Berjalan',
+            'preparation_status' => 'Semua Siap',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'client_job_status_updated',
+            'subject_type' => Job::class,
+            'subject_id' => $job->id,
+        ]);
+        $this->assertDatabaseMissing('job_status_histories', [
+            'job_id' => $job->id,
+        ]);
+    }
+
+    public function test_user_without_client_management_permission_cannot_quick_update_job_status(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'manager',
+            'name' => 'Manager',
+            'permissions' => [],
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-QUICK-FORBIDDEN-001',
+            'name' => 'Klien Tanpa Izin',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-QUICK-FORBIDDEN-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Tanpa Izin',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Terjadwal',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+
+        $this->actingAs($user)
+            ->patch(route('clients.status', $job), [
+                'status' => 'Berjalan',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('jobs', [
+            'id' => $job->id,
+            'status' => 'Terjadwal',
+        ]);
+    }
+
+    public function test_quick_client_status_does_not_allow_cancellation_without_a_reason(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-QUICK-CANCEL-001',
+            'name' => 'Klien Batal Cepat',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-QUICK-CANCEL-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Batal Cepat',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Terjadwal',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('clients.index'))
+            ->patch(route('clients.status', $job), [
+                'status' => 'Dibatalkan',
+            ])
+            ->assertRedirect(route('clients.index'))
+            ->assertSessionHasErrors('cancellation_reason');
+
+        $this->assertDatabaseHas('jobs', [
+            'id' => $job->id,
+            'status' => 'Terjadwal',
+        ]);
+        $this->assertDatabaseMissing('activity_logs', [
+            'action' => 'client_job_status_updated',
+            'subject_id' => $job->id,
+        ]);
+    }
+
+    public function test_quick_client_status_can_be_cancelled_with_a_reason(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-QUICK-CANCEL-002',
+            'name' => 'Klien Pembatalan Valid',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-QUICK-CANCEL-002',
+            'client_id' => $client->id,
+            'title' => 'Klien Pembatalan Valid',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Terjadwal',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->from(route('clients.index'))
+            ->patch(route('clients.status', $job), [
+                'status' => 'Dibatalkan',
+                'cancellation_reason' => 'Klien membatalkan acara.',
+            ]);
+
+        $response->assertRedirect(route('clients.index'))
+            ->assertSessionHas('success', 'Status pekerjaan berhasil diperbarui.');
+        $this->assertDatabaseHas('jobs', [
+            'id' => $job->id,
+            'status' => 'Dibatalkan',
+            'cancellation_reason' => 'Klien membatalkan acara.',
+        ]);
+        $this->assertDatabaseHas('job_status_histories', [
+            'job_id' => $job->id,
+            'from_status' => 'Terjadwal',
+            'to_status' => 'Dibatalkan',
+            'notes' => 'Klien membatalkan acara.',
+        ]);
+    }
+
+    public function test_quick_status_can_reopen_cancelled_job_and_clears_cancellation_reason(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-QUICK-REOPEN-001',
+            'name' => 'Klien Dibuka Kembali',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-QUICK-REOPEN-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Dibuka Kembali',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Dibatalkan',
+            'preparation_status' => 'Dibatalkan',
+            'cancellation_reason' => 'Klien membatalkan acara.',
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('clients.index'))
+            ->patch(route('clients.status', $job), [
+                'status' => 'Terjadwal',
+            ])
+            ->assertRedirect(route('clients.index'));
+
+        $this->assertDatabaseHas('jobs', [
+            'id' => $job->id,
+            'status' => 'Terjadwal',
+            'cancellation_reason' => null,
+        ]);
+        $this->assertDatabaseHas('job_status_histories', [
+            'job_id' => $job->id,
+            'from_status' => 'Dibatalkan',
+            'to_status' => 'Terjadwal',
+        ]);
+    }
+
     public function test_edit_client_updates_paid_amount_and_status_dropdown_is_available(): void
     {
         $role = Role::query()->create([
@@ -357,6 +629,12 @@ class ClientControllerTest extends TestCase
             ->assertOk()
             ->assertSee('name="paid_amount"', false)
             ->assertSee('name="status"', false)
+            ->assertSee('Aksi')
+            ->assertSee('aria-label="Status pekerjaan VT-EDIT-001"', false)
+            ->assertSee('aria-label="Status persiapan VT-EDIT-001"', false)
+            ->assertSee(route('clients.status', $job), false)
+            ->assertSee(route('clients.destroy', $job), false)
+            ->assertSee('changeInlineJobStatus($event', false)
             ->assertSeeInOrder([
                 'value="Terjadwal">Terjadwal</option>',
                 'value="Berjalan">Berjalan</option>',
@@ -370,9 +648,7 @@ class ClientControllerTest extends TestCase
             ->assertSee('value="Selesai">Selesai</option>', false)
             ->assertSee('value="Semua Siap">Semua Siap</option>', false)
             ->assertSee('value="Belum Ploting Kru">Belum Ploting Kru</option>', false)
-            ->assertSee('value="Dibatalkan">Dibatalkan</option>', false)
-            ->assertSee('text-white bg-red-700 border-red-800', false)
-            ->assertSee('text-amber-900 bg-amber-100 border-amber-200', false);
+            ->assertSee('value="Dibatalkan">Dibatalkan</option>', false);
     }
 
     public function test_edit_client_saves_costs_without_changing_paid_amount_and_shows_cash_based_net_profit(): void

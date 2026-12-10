@@ -507,6 +507,19 @@ class ClientControllerTest extends TestCase
         ]);
 
         $this->actingAs($user)
+            ->get(route('clients.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'VT-UNPAID-001',
+                'Rp10.000.000',
+                'Rp0',
+                'Rp10.000.000',
+                'Rp0',
+                'Rp2.000.000',
+                'Rp1.000.000',
+            ]);
+
+        $this->actingAs($user)
             ->get(route('clients.show', $job))
             ->assertOk()
             ->assertJsonPath('job.total_paid', 0)

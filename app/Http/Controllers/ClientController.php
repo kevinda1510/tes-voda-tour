@@ -281,7 +281,7 @@ class ClientController extends Controller
                 'remaining_balance' => $job->remainingBalance(),
                 'crew_cost' => $job->totalCrewCost(),
                 'operational_cost' => $job->totalOperationalCost(),
-                'net_profit' => $totalPaid > 0 ? $totalPaid - $job->totalCost() : 0,
+                'net_profit' => $job->receivedNetProfit(),
                 'crew_summary' => $job->crewNamesSummary(),
                 'notes' => $job->notes ?? '-',
             ],

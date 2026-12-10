@@ -24,119 +24,129 @@ use Illuminate\Support\Facades\Hash;
 
 class VodaTripSeeder extends Seeder
 {
-    public function run(): void
+    public function run(bool $preserveAccounts = false): void
     {
-        // 1. Roles
-        $adminRole = Role::query()->updateOrCreate(
-            ['slug' => 'admin'],
-            [
-                'name' => 'Owner',
-                'description' => 'Akses penuh ke seluruh modul, keuangan, tim, dan pengaturan.',
-                'permissions' => [
-                    'tasks.manage' => true,
-                    'tasks.update_own' => true,
-                    'checklists.manage' => true,
-                    'reports.view_all' => true,
-                    'jobs.manage' => true,
-                    'clients.manage' => true,
-                    'finance.view' => true,
-                    'finance.manage' => true,
-                    'team.manage' => true,
-                    'exports.all' => true,
-                    'settings.manage' => true,
-                ],
-            ]
-        );
+        if ($preserveAccounts) {
+            $users = User::query()->orderBy('id')->get();
+            if ($users->isEmpty()) {
+                throw new \RuntimeException('Minimal satu akun harus tersedia untuk membuat data demo.');
+            }
 
-        $staffRole = Role::query()->updateOrCreate(
-            ['slug' => 'staff'],
-            [
-                'name' => 'Karyawan',
-                'description' => 'Fokus pada tugas yang ditugaskan, checklist harian, laporan harian, dan jadwal kru.',
-                'permissions' => [
-                    'tasks.manage' => false,
-                    'tasks.update_own' => true,
-                    'checklists.manage' => false,
-                    'reports.view_all' => false,
-                    'jobs.manage' => false,
-                    'clients.manage' => false,
-                    'finance.view' => false,
-                    'finance.manage' => false,
-                    'team.manage' => false,
-                    'exports.all' => false,
-                    'settings.manage' => false,
-                ],
-            ]
-        );
+            $fadly = $users->get(0);
+            $adinda = $users->get(1) ?? $fadly;
+            $dalfa = $users->get(2) ?? $fadly;
+            $ono = $users->firstWhere('role_id', Role::query()->where('slug', 'admin')->value('id')) ?? $fadly;
+        } else {
+            $adminRole = Role::query()->updateOrCreate(
+                ['slug' => 'admin'],
+                [
+                    'name' => 'Owner',
+                    'description' => 'Akses penuh ke seluruh modul, keuangan, tim, dan pengaturan.',
+                    'permissions' => [
+                        'tasks.manage' => true,
+                        'tasks.update_own' => true,
+                        'checklists.manage' => true,
+                        'reports.view_all' => true,
+                        'jobs.manage' => true,
+                        'clients.manage' => true,
+                        'finance.view' => true,
+                        'finance.manage' => true,
+                        'team.manage' => true,
+                        'exports.all' => true,
+                        'settings.manage' => true,
+                    ],
+                ]
+            );
 
-        // 2. Users
-        $password = Hash::make('password123');
+            $staffRole = Role::query()->updateOrCreate(
+                ['slug' => 'staff'],
+                [
+                    'name' => 'Karyawan',
+                    'description' => 'Fokus pada tugas yang ditugaskan, checklist harian, laporan harian, dan jadwal kru.',
+                    'permissions' => [
+                        'tasks.manage' => false,
+                        'tasks.update_own' => true,
+                        'checklists.manage' => false,
+                        'reports.view_all' => false,
+                        'jobs.manage' => false,
+                        'clients.manage' => false,
+                        'finance.view' => false,
+                        'finance.manage' => false,
+                        'team.manage' => false,
+                        'exports.all' => false,
+                        'settings.manage' => false,
+                    ],
+                ]
+            );
 
-        $fadly = User::query()->updateOrCreate(
-            ['email' => 'fadly@vodatrip.id'],
-            [
-                'role_id' => $staffRole->id,
-                'name' => 'Fadly',
-                'job_title' => 'Operations & Finance',
-                'phone' => '081210001001',
-                'is_active' => true,
-                'password' => $password,
-            ]
-        );
+            $password = Hash::make('password123');
 
-        $adinda = User::query()->updateOrCreate(
-            ['email' => 'adinda@vodatrip.id'],
-            [
-                'role_id' => $staffRole->id,
-                'name' => 'Adinda',
-                'job_title' => 'Marketing & Client Relations',
-                'phone' => '081210001002',
-                'is_active' => true,
-                'password' => $password,
-            ]
-        );
+            $fadly = User::query()->updateOrCreate(
+                ['email' => 'fadly@vodatrip.id'],
+                [
+                    'role_id' => $staffRole->id,
+                    'name' => 'Fadly',
+                    'job_title' => 'Operations & Finance',
+                    'phone' => '081210001001',
+                    'is_active' => true,
+                    'password' => $password,
+                ]
+            );
 
-        $dalfa = User::query()->updateOrCreate(
-            ['email' => 'dalfa@vodatrip.id'],
-            [
-                'role_id' => $staffRole->id,
-                'name' => 'Dalfa',
-                'job_title' => 'Creative & Production',
-                'phone' => '081210001003',
-                'is_active' => true,
-                'password' => $password,
-            ]
-        );
+            $adinda = User::query()->updateOrCreate(
+                ['email' => 'adinda@vodatrip.id'],
+                [
+                    'role_id' => $staffRole->id,
+                    'name' => 'Adinda',
+                    'job_title' => 'Marketing & Client Relations',
+                    'phone' => '081210001002',
+                    'is_active' => true,
+                    'password' => $password,
+                ]
+            );
 
-        $ono = User::query()->updateOrCreate(
-            ['email' => 'ono@vodatrip.co'],
-            [
-                'role_id' => $adminRole->id,
-                'name' => 'Ono',
-                'job_title' => 'Owner',
-                'is_active' => true,
-                'password' => $password,
-            ]
-        );
+            $dalfa = User::query()->updateOrCreate(
+                ['email' => 'dalfa@vodatrip.id'],
+                [
+                    'role_id' => $staffRole->id,
+                    'name' => 'Dalfa',
+                    'job_title' => 'Creative & Production',
+                    'phone' => '081210001003',
+                    'is_active' => true,
+                    'password' => $password,
+                ]
+            );
 
-        $managerRole = Role::query()->where('slug', 'manager')->first();
-        if ($managerRole !== null) {
-            User::query()->where('role_id', $managerRole->id)->update(['role_id' => $staffRole->id]);
-            $managerRole->delete();
+            $ono = User::query()->updateOrCreate(
+                ['email' => 'ono@vodatrip.co'],
+                [
+                    'role_id' => $adminRole->id,
+                    'name' => 'Ono',
+                    'job_title' => 'Owner',
+                    'is_active' => true,
+                    'password' => $password,
+                ]
+            );
+
+            $managerRole = Role::query()->where('slug', 'manager')->first();
+            if ($managerRole !== null) {
+                User::query()->where('role_id', $managerRole->id)->update(['role_id' => $staffRole->id]);
+                $managerRole->delete();
+            }
         }
 
         // 3. Crew Members
         $crewFadly = CrewMember::query()->updateOrCreate(
             ['name' => 'Fadly'],
-            ['user_id' => $fadly->id, 'default_position' => 'FG', 'phone' => '081210001001', 'email' => 'fadly@vodatrip.id']
+            ['user_id' => $preserveAccounts ? null : $fadly->id, 'default_position' => 'FG', 'phone' => '081210001001', 'email' => 'fadly@vodatrip.id']
         );
         $crewDalfa = CrewMember::query()->updateOrCreate(
             ['name' => 'Dalfa'],
-            ['user_id' => $dalfa->id, 'default_position' => 'VG', 'phone' => '081210001003', 'email' => 'dalfa@vodatrip.id']
+            ['user_id' => $preserveAccounts ? null : $dalfa->id, 'default_position' => 'VG', 'phone' => '081210001003', 'email' => 'dalfa@vodatrip.id']
         );
         $crewAdinda = CrewMember::query()->updateOrCreate(
             ['name' => 'Adinda'],
-            ['user_id' => $adinda->id, 'default_position' => 'FG', 'phone' => '081210001002', 'email' => 'adinda@vodatrip.id']
+            ['user_id' => $preserveAccounts ? null : $adinda->id, 'default_position' => 'FG', 'phone' => '081210001002', 'email' => 'adinda@vodatrip.id']
         );
         $crewRizky = CrewMember::query()->updateOrCreate(
             ['name' => 'Rizky'],

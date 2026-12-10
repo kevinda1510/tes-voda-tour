@@ -74,9 +74,10 @@ class CrewAssignmentService
         string $position,
         ?int $fee = null,
         ?int $initialPaid = null,
-        ?string $notes = null
+        ?string $notes = null,
+        ?string $assignedDate = null
     ): JobCrew {
-        return DB::transaction(function () use ($job, $crewMember, $position, $fee, $initialPaid, $notes): JobCrew {
+        return DB::transaction(function () use ($job, $crewMember, $position, $fee, $initialPaid, $notes, $assignedDate): JobCrew {
             $lockedJob = Job::query()->lockForUpdate()->findOrFail($job->getKey());
             $lockedCrewMember = CrewMember::query()->lockForUpdate()->findOrFail($crewMember->getKey());
 
@@ -121,6 +122,7 @@ class CrewAssignmentService
             }
 
             $resolvedFee = $fee ?? (int) $rate->default_fee;
+            $resolvedAssignedDate = $assignedDate ?? $lockedJob->job_date->toDateString();
             if ($initialPaid !== null && ($initialPaid < 1 || $initialPaid > $resolvedFee)) {
                 throw ValidationException::withMessages([
                     'initial_paid' => 'Pembayaran awal harus lebih dari 0 dan tidak boleh melebihi honor kru.',
@@ -134,7 +136,7 @@ class CrewAssignmentService
                 'fee' => $resolvedFee,
                 'fee_source' => $fee === null ? 'rate_card' : 'manual',
                 'crew_rate_id' => $rate?->id,
-                'assigned_date' => $lockedJob->job_date->toDateString(),
+                'assigned_date' => $resolvedAssignedDate,
                 'payment_status' => 'Belum Dibayar',
                 'notes' => $notes,
             ]);
@@ -142,7 +144,7 @@ class CrewAssignmentService
             if ($initialPaid !== null) {
                 $assignment->crewPayments()->create([
                     'amount' => $initialPaid,
-                    'paid_date' => $lockedJob->job_date->toDateString(),
+                    'paid_date' => $resolvedAssignedDate,
                     'method' => 'Transfer Bank',
                     'notes' => 'Pembayaran awal saat penugasan kru',
                     'recorded_by' => Auth::id(),

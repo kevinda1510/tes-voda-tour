@@ -207,11 +207,127 @@ class WorkflowFormsTest extends TestCase
         $this->assertModelExists($assignment);
         $this->assertSame('2026-12-08', $assignment->assigned_date->toDateString());
         $this->assertSame(350000, $assignment->fee);
+        $this->assertSame('Belum Dibayar', $assignment->payment_status);
+        $this->assertSame(0, $assignment->crewPayments()->count());
 
         $this->get(route('crew-costs.index'))
             ->assertOk()
             ->assertSee('Kru Contoh Desember')
             ->assertSee('Desember 2026');
+    }
+
+    public function test_crew_cost_pay_route_records_a_partial_payment(): void
+    {
+        $user = $this->createAdmin();
+        $assignment = $this->createCrewAssignment('Crew Partial Payment');
+
+        $this->actingAs($user)
+            ->from(route('crew-costs.index', ['period' => '2026-12']))
+            ->post(route('crew-costs.pay', $assignment), [
+                'amount' => '200000',
+                'paid_date' => '2026-12-12',
+                'method' => 'Transfer Bank',
+                'notes' => 'Pembayaran tahap pertama',
+            ])
+            ->assertRedirect(route('crew-costs.index', ['period' => '2026-12']))
+            ->assertSessionHas('success', 'Pembayaran kru berhasil dicatat.');
+
+        $assignment->refresh();
+        $this->assertSame('Dibayar Sebagian', $assignment->payment_status);
+        $this->assertSame(200000, $assignment->paidAmount());
+        $this->assertDatabaseHas('crew_payments', [
+            'job_crew_id' => $assignment->id,
+            'amount' => 200000,
+            'type' => CrewPayment::TYPE_PAYMENT,
+            'notes' => 'Pembayaran tahap pertama',
+        ]);
+    }
+
+    public function test_crew_cost_refund_route_records_refund_and_reduces_net_paid(): void
+    {
+        $user = $this->createAdmin();
+        $assignment = $this->createCrewAssignment('Crew Refund');
+        $assignment->crewPayments()->create([
+            'amount' => 400000,
+            'paid_date' => '2026-12-11',
+            'method' => 'Transfer Bank',
+            'type' => CrewPayment::TYPE_PAYMENT,
+            'recorded_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('crew-costs.index', ['period' => '2026-12']))
+            ->post(route('crew-costs.refund', $assignment), [
+                'amount' => '100000',
+                'paid_date' => '2026-12-12',
+                'method' => 'Transfer Bank',
+                'notes' => 'Pengembalian sebagian',
+            ])
+            ->assertRedirect(route('crew-costs.index', ['period' => '2026-12']))
+            ->assertSessionHas('success', 'Refund kru berhasil dicatat.');
+
+        $assignment->refresh();
+        $this->assertSame(300000, $assignment->paidAmount());
+        $this->assertSame('Dibayar Sebagian', $assignment->payment_status);
+        $this->assertDatabaseHas('crew_payments', [
+            'job_crew_id' => $assignment->id,
+            'amount' => 100000,
+            'type' => CrewPayment::TYPE_REFUND,
+            'notes' => 'Pengembalian sebagian',
+        ]);
+    }
+
+    public function test_crew_cost_fee_update_preserves_ledger_and_rejects_fee_below_paid_amount(): void
+    {
+        $user = $this->createAdmin();
+        $assignment = $this->createCrewAssignment('Crew Fee Update');
+        $assignment->crewPayments()->create([
+            'amount' => 200000,
+            'paid_date' => '2026-12-11',
+            'method' => 'Transfer Bank',
+            'type' => CrewPayment::TYPE_PAYMENT,
+            'recorded_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('crew-costs.update', $assignment), ['fee' => '600000'])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Honor kru berhasil diperbarui.');
+
+        $assignment->refresh();
+        $this->assertSame(600000, $assignment->fee);
+        $this->assertSame('manual', $assignment->fee_source);
+        $this->assertSame(200000, $assignment->paidAmount());
+
+        $this->actingAs($user)
+            ->put(route('crew-costs.update', $assignment), ['fee' => '100000'])
+            ->assertSessionHasErrors('fee');
+
+        $this->assertSame(600000, $assignment->fresh()->fee);
+    }
+
+    public function test_crew_assignment_with_payment_history_cannot_be_deleted(): void
+    {
+        $user = $this->createAdmin();
+        $assignment = $this->createCrewAssignment('Crew Has History');
+        $assignment->crewPayments()->create([
+            'amount' => 100000,
+            'paid_date' => '2026-12-11',
+            'method' => 'Transfer Bank',
+            'type' => CrewPayment::TYPE_PAYMENT,
+            'recorded_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->delete(route('crew-costs.destroy', $assignment))
+            ->assertSessionHasErrors('job_crew');
+
+        $this->assertModelExists($assignment);
+        $this->assertDatabaseHas('crew_payments', [
+            'job_crew_id' => $assignment->id,
+            'amount' => 100000,
+            'type' => CrewPayment::TYPE_PAYMENT,
+        ]);
     }
 
     public function test_admin_can_delete_an_operational_expense_and_audit_the_action(): void
@@ -330,6 +446,24 @@ class WorkflowFormsTest extends TestCase
             'transaction_amount' => 1000000,
             'status' => 'Terjadwal',
             'preparation_status' => 'Belum Ploting Kru',
+        ]);
+    }
+
+    private function createCrewAssignment(string $crewName): JobCrew
+    {
+        $crewMember = CrewMember::query()->create([
+            'name' => $crewName,
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+
+        return JobCrew::query()->create([
+            'job_id' => $this->createJob('VT-'.fake()->unique()->numerify('######'))->id,
+            'crew_member_id' => $crewMember->id,
+            'position' => 'FG',
+            'fee' => 500000,
+            'assigned_date' => '2026-12-10',
+            'payment_status' => 'Belum Dibayar',
         ]);
     }
 }

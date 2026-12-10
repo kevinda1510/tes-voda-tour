@@ -6,20 +6,19 @@ use App\Models\CrewMember;
 use App\Models\CrewPayment;
 use App\Models\Job;
 use App\Models\JobCrew;
-use App\Services\ActivityLogService;
+use App\Services\CrewAssignmentService;
 use App\Support\Format;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CrewCostController extends Controller
 {
-    public function __construct(private readonly ActivityLogService $activityLogService) {}
+    public function __construct(private readonly CrewAssignmentService $crewAssignmentService) {}
 
     public function index(Request $request): View
     {
@@ -37,14 +36,13 @@ class CrewCostController extends Controller
             ]);
 
         $baseQuery = JobCrew::query()
-            ->with(['job.client', 'crewMember'])
-            ->whereHas('job', static fn (Builder $q) => $q->where('status', '!=', 'Dibatalkan'))
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('assigned_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]));
+            ->reportable($bounds['period'])
+            ->with(['job.client', 'crewMember', 'crewPayments']);
 
         $allForStats = (clone $baseQuery)->get();
         $totalFee = (int) $allForStats->sum('fee');
-        $paidFee = (int) $allForStats->where('payment_status', 'Lunas')->sum('fee');
-        $unpaidItems = $allForStats->where('payment_status', 'Belum Dibayar');
+        $paidFee = (int) $allForStats->sum(static fn (JobCrew $assignment): int => $assignment->paidAmount());
+        $unpaidItems = $allForStats->filter(static fn (JobCrew $assignment): bool => $assignment->remainingAmount() > 0);
 
         $assignments = (clone $baseQuery)
             ->when($position !== '', static fn (Builder $q) => $q->where('position', $position))
@@ -55,7 +53,7 @@ class CrewCostController extends Controller
                         ->orWhereHas('job.client', static fn (Builder $jq) => $jq->where('name', 'like', "%{$search}%"));
                 });
             })
-            ->orderBy('assigned_date')
+            ->orderBy('id')
             ->orderBy('id')
             ->get();
 
@@ -90,50 +88,32 @@ class CrewCostController extends Controller
             'job_id' => ['required', 'integer', 'exists:jobs,id'],
             'crew_member_id' => ['nullable', 'integer', 'exists:crew_members,id'],
             'crew_name' => ['required_without:crew_member_id', 'nullable', 'string', 'max:120'],
-            'position' => ['required', Rule::in(CrewMember::POSITIONS)],
+            'position' => ['required', 'in:'.implode(',', CrewMember::POSITIONS)],
             'assigned_date' => ['required', 'date'],
-            'fee' => ['required', 'string'],
-            'payment_status' => ['required', 'in:Belum Dibayar,Lunas'],
+            'fee' => ['nullable', 'string'],
+            'initial_paid' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
         ]);
 
-        $fee = Format::parseCurrency($validated['fee']);
-
-        $assignment = DB::transaction(function () use ($validated, $fee, $request): JobCrew {
-            if (! empty($validated['crew_member_id'])) {
-                $crewMember = CrewMember::query()->findOrFail($validated['crew_member_id']);
-            } else {
-                $crewMember = CrewMember::query()->firstOrCreate(
+        $fee = filled($validated['fee'] ?? null) ? Format::parseCurrency($validated['fee']) : null;
+        $initialPaid = filled($validated['initial_paid'] ?? null) ? Format::parseCurrency($validated['initial_paid']) : null;
+        $assignment = DB::transaction(function () use ($validated, $fee, $initialPaid): JobCrew {
+            $crewMember = ! empty($validated['crew_member_id'])
+                ? CrewMember::query()->findOrFail($validated['crew_member_id'])
+                : CrewMember::query()->firstOrCreate(
                     ['name' => trim((string) $validated['crew_name'])],
                     ['default_position' => $validated['position'], 'is_active' => true]
                 );
-            }
 
-            $assignment = JobCrew::query()->create([
-                'job_id' => $validated['job_id'],
-                'crew_member_id' => $crewMember->id,
-                'position' => $validated['position'],
-                'fee' => $fee,
-                'assigned_date' => $validated['assigned_date'],
-                'payment_status' => $validated['payment_status'],
-                'paid_at' => $validated['payment_status'] === 'Lunas' ? now() : null,
-                'notes' => $validated['notes'] ?? null,
-            ]);
-
-            if ($validated['payment_status'] === 'Lunas' && $fee > 0) {
-                CrewPayment::query()->create([
-                    'job_crew_id' => $assignment->id,
-                    'amount' => $fee,
-                    'paid_date' => $validated['assigned_date'],
-                    'method' => 'Transfer Bank',
-                    'notes' => $validated['notes'] ?? 'Honor kru dibayarkan',
-                    'recorded_by' => $request->user()->id,
-                ]);
-            }
-
-            $this->activityLogService->log('crew_cost_added', 'Biaya Kru', "Biaya kru {$crewMember->name} ({$validated['position']}) dicatat: ".Format::rupiah($fee), $assignment);
-
-            return $assignment;
+            return $this->crewAssignmentService->assign(
+                Job::query()->findOrFail($validated['job_id']),
+                $crewMember,
+                $validated['position'],
+                $fee,
+                $initialPaid,
+                $validated['notes'] ?? null,
+                $validated['assigned_date']
+            );
         });
 
         return redirect()
@@ -147,48 +127,67 @@ class CrewCostController extends Controller
             abort(403, 'Hanya Owner yang dapat memproses pembayaran kru.');
         }
 
-        if ($jobCrew->payment_status === 'Lunas') {
-            return back()->with('success', 'Honor kru ini sudah berstatus Lunas.');
+        $validated = $request->validate([
+            'paid_date' => ['nullable', 'date'],
+            'method' => ['nullable', 'string', 'max:40'],
+            'amount' => ['required', 'string'],
+            'proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $this->crewAssignmentService->pay(
+            $jobCrew,
+            Format::parseCurrency($validated['amount']),
+            $validated['paid_date'] ?? null,
+            $validated['method'] ?? 'Transfer Bank',
+            $request->file('proof'),
+            $validated['notes'] ?? null,
+            $request->user()
+        );
+
+        return back()->with('success', 'Pembayaran kru berhasil dicatat.');
+    }
+
+    public function refund(Request $request, JobCrew $jobCrew): RedirectResponse
+    {
+        if (! $request->user()->hasPermission('finance.manage')) {
+            abort(403, 'Hanya Owner yang dapat mencatat refund kru.');
         }
 
         $validated = $request->validate([
+            'amount' => ['required', 'string'],
             'paid_date' => ['nullable', 'date'],
             'method' => ['nullable', 'string', 'max:40'],
             'proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
             'notes' => ['nullable', 'string'],
         ]);
 
-        DB::transaction(function () use ($validated, $jobCrew, $request): void {
-            $proofPath = null;
-            if ($request->hasFile('proof')) {
-                $proofPath = $request->file('proof')->store('proofs/crew', 'local');
-            }
+        $this->crewAssignmentService->refund(
+            $jobCrew,
+            Format::parseCurrency($validated['amount']),
+            $validated['paid_date'] ?? null,
+            $validated['method'] ?? 'Transfer Bank',
+            $request->file('proof'),
+            $validated['notes'] ?? null,
+            $request->user()
+        );
 
-            $jobCrew->update([
-                'payment_status' => 'Lunas',
-                'paid_at' => now(),
-                'proof_path' => $proofPath ?? $jobCrew->proof_path,
-            ]);
+        return back()->with('success', 'Refund kru berhasil dicatat.');
+    }
 
-            CrewPayment::query()->create([
-                'job_crew_id' => $jobCrew->id,
-                'amount' => $jobCrew->fee,
-                'paid_date' => $validated['paid_date'] ?? now()->toDateString(),
-                'method' => $validated['method'] ?? 'Transfer Bank',
-                'proof_path' => $proofPath,
-                'notes' => $validated['notes'] ?? 'Pembayaran honor kru',
-                'recorded_by' => $request->user()->id,
-            ]);
+    public function updateFee(Request $request, JobCrew $jobCrew): RedirectResponse
+    {
+        if (! $request->user()->hasPermission('finance.manage')) {
+            abort(403, 'Hanya Owner yang dapat mengubah honor kru.');
+        }
 
-            $this->activityLogService->log(
-                'crew_paid',
-                'Biaya Kru',
-                "Honor kru {$jobCrew->crewMember?->name} dibayarkan: ".Format::rupiah($jobCrew->fee),
-                $jobCrew
-            );
-        });
+        $validated = $request->validate([
+            'fee' => ['required', 'string'],
+        ]);
 
-        return back()->with('success', 'Pembayaran kru berhasil dicatat sebagai Lunas.');
+        $this->crewAssignmentService->updateFee($jobCrew, Format::parseCurrency($validated['fee']));
+
+        return back()->with('success', 'Honor kru berhasil diperbarui.');
     }
 
     public function destroy(Request $request, JobCrew $jobCrew): RedirectResponse
@@ -197,17 +196,20 @@ class CrewCostController extends Controller
             abort(403);
         }
 
-        $jobCrew->delete();
+        $period = $jobCrew->job?->job_date?->format('Y-m');
+        $this->crewAssignmentService->remove($jobCrew);
 
-        return back()->with('success', 'Penugasan & biaya kru dihapus.');
+        return redirect()
+            ->route('crew-costs.index', ['period' => $period ?? now()->format('Y-m')])
+            ->with('success', 'Penugasan kru berhasil dihapus.');
     }
 
-    public function downloadProof(JobCrew $jobCrew): BinaryFileResponse
+    public function downloadProof(CrewPayment $crewPayment): BinaryFileResponse
     {
-        if (! $jobCrew->proof_path || ! Storage::disk('local')->exists($jobCrew->proof_path)) {
+        if (! $crewPayment->proof_path || ! Storage::disk('local')->exists($crewPayment->proof_path)) {
             abort(404, 'Bukti transfer kru belum diunggah.');
         }
 
-        return response()->file(Storage::disk('local')->path($jobCrew->proof_path));
+        return response()->file(Storage::disk('local')->path($crewPayment->proof_path));
     }
 }

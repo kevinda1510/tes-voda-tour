@@ -71,7 +71,7 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
         Route::get('/piutang', [PaymentController::class, 'receivables'])->name('receivables.index');
         Route::get('/piutang/pembayaran/{payment}/proof', [PaymentController::class, 'downloadProof'])->name('payments.proof');
         Route::get('/biaya-kru', [CrewCostController::class, 'index'])->name('crew-costs.index');
-        Route::get('/biaya-kru/{jobCrew}/proof', [CrewCostController::class, 'downloadProof'])->name('crew-costs.proof');
+        Route::get('/biaya-kru/pembayaran/{crewPayment}/proof', [CrewCostController::class, 'downloadProof'])->name('crew-costs.proof');
         Route::get('/biaya-operasional', [OperationalExpenseController::class, 'index'])->name('operational-expenses.index');
         Route::get('/biaya-operasional/{expense}/proof', [OperationalExpenseController::class, 'downloadProof'])->name('operational-expenses.proof');
 
@@ -81,6 +81,8 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
             Route::put('/piutang/pembayaran/{payment}', [PaymentController::class, 'update'])->name('payments.update');
             Route::post('/biaya-kru', [CrewCostController::class, 'store'])->name('crew-costs.store');
             Route::post('/biaya-kru/{jobCrew}/pay', [CrewCostController::class, 'pay'])->name('crew-costs.pay');
+            Route::post('/biaya-kru/{jobCrew}/refund', [CrewCostController::class, 'refund'])->name('crew-costs.refund');
+            Route::put('/biaya-kru/{jobCrew}', [CrewCostController::class, 'updateFee'])->name('crew-costs.update');
             Route::delete('/biaya-kru/{jobCrew}', [CrewCostController::class, 'destroy'])->name('crew-costs.destroy');
             Route::post('/biaya-operasional', [OperationalExpenseController::class, 'store'])->name('operational-expenses.store');
             Route::put('/biaya-operasional/{expense}', [OperationalExpenseController::class, 'update'])->name('operational-expenses.update');

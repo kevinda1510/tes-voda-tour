@@ -442,7 +442,7 @@ class ClientControllerTest extends TestCase
         $this->assertDatabaseHas('job_crew', [
             'job_id' => $job->id,
             'crew_member_id' => $crew->id,
-            'fee' => 2000000,
+            'fee' => 0,
         ]);
         $this->assertDatabaseHas('operational_expenses', [
             'job_id' => $job->id,
@@ -453,17 +453,17 @@ class ClientControllerTest extends TestCase
         $this->get(route('clients.show', $job))
             ->assertOk()
             ->assertJsonPath('job.total_paid', 5000000)
-            ->assertJsonPath('job.crew_cost', 2000000)
+            ->assertJsonPath('job.crew_cost', 0)
             ->assertJsonPath('job.operational_cost', 1000000)
-            ->assertJsonPath('job.net_profit', 2000000);
+            ->assertJsonPath('job.net_profit', 4000000);
 
         $this->get(route('clients.index', ['period' => '2026-12']))
             ->assertOk()
-            ->assertSeeInOrder(['Total Laba Bersih', 'Rp2.000.000']);
+            ->assertSeeInOrder(['Total Laba Bersih', 'Rp4.000.000']);
 
         $this->get(route('dashboard', ['period' => '2026-12']))
             ->assertOk()
-            ->assertSeeInOrder(['Total Laba Bersih', 'Rp2.000.000']);
+            ->assertSeeInOrder(['Total Laba Bersih', 'Rp4.000.000']);
     }
 
     public function test_client_net_profit_is_zero_when_no_payment_has_been_received(): void

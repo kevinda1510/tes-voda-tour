@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Client;
 use App\Models\CrewMember;
+use App\Models\CrewPayment;
 use App\Models\Job;
 use App\Models\JobCrew;
 use App\Models\OperationalExpense;
@@ -37,6 +38,58 @@ class WorkflowFormsTest extends TestCase
             'payment_stage' => 'Pembayaran',
             'amount' => 250000,
         ]);
+    }
+
+    public function test_finance_crew_transaction_pays_selected_assignment_without_overpaying(): void
+    {
+        $user = $this->createAdmin();
+        $job = $this->createJob('VT-2612-201');
+        $crewMember = CrewMember::query()->create([
+            'name' => 'Kru Transaksi Keuangan',
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+        $assignment = JobCrew::query()->create([
+            'job_id' => $job->id,
+            'crew_member_id' => $crewMember->id,
+            'position' => 'FG',
+            'fee' => 500000,
+            'assigned_date' => '2026-12-03',
+            'payment_status' => 'Belum Dibayar',
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('finance.index'))
+            ->post(route('finance.transactions.store'), [
+                'job_crew_id' => $assignment->id,
+                'transaction_date' => '2026-12-03',
+                'type' => 'Biaya Kru',
+                'amount' => '250000',
+                'method' => 'Transfer Bank',
+            ])
+            ->assertRedirect(route('finance.index'));
+
+        $assignment->refresh();
+        $this->assertSame(250000, $assignment->paidAmount());
+        $this->assertSame('Dibayar Sebagian', $assignment->payment_status);
+        $this->assertDatabaseHas('crew_payments', [
+            'job_crew_id' => $assignment->id,
+            'amount' => 250000,
+            'type' => CrewPayment::TYPE_PAYMENT,
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('finance.index'))
+            ->post(route('finance.transactions.store'), [
+                'job_crew_id' => $assignment->id,
+                'transaction_date' => '2026-12-03',
+                'type' => 'Biaya Kru',
+                'amount' => '300000',
+                'method' => 'Transfer Bank',
+            ])
+            ->assertSessionHasErrors('amount');
+
+        $this->assertSame(1, CrewPayment::query()->count());
     }
 
     public function test_payment_succeeds_when_optional_stage_is_omitted(): void

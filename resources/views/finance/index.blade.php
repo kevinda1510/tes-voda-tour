@@ -184,14 +184,26 @@
 
         @if(auth()->user()->hasPermission('finance.manage'))
             <x-modal name="txModalOpen" title="Catat transaksi">
-                <form method="POST" action="{{ route('finance.transactions.store') }}" class="space-y-4">
+                <form method="POST" action="{{ route('finance.transactions.store') }}" class="space-y-4" x-data="{ transactionType: 'Pemasukan' }">
                     @csrf
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                        <div x-show="transactionType !== 'Biaya Kru'">
                             <label class="block text-xs font-medium text-[#64748B] mb-1">Klien / Pekerjaan</label>
-                            <select name="job_id" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                            <select name="job_id" :required="transactionType !== 'Biaya Kru'" :disabled="transactionType === 'Biaya Kru'" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                                <option value="">Pilih pekerjaan</option>
                                 @foreach($jobs as $j)
                                     <option value="{{ $j->id }}">{{ $j->client?->name }} ({{ $j->job_code }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div x-show="transactionType === 'Biaya Kru'">
+                            <label class="block text-xs font-medium text-[#64748B] mb-1">Penugasan kru</label>
+                            <select name="job_crew_id" :required="transactionType === 'Biaya Kru'" :disabled="transactionType !== 'Biaya Kru'" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                                <option value="">Pilih kru dan pekerjaan</option>
+                                @foreach($crewAssignments as $assignment)
+                                    <option value="{{ $assignment->id }}">
+                                        {{ $assignment->crewMember?->name }} · {{ $assignment->position }} · {{ $assignment->job?->client?->name }} ({{ $assignment->job?->job_code }}) · sisa {{ \App\Support\Format::rupiah($assignment->remainingAmount()) }}
+                                    </option>
                                 @endforeach
                             </select>
                         </div>
@@ -201,7 +213,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-[#64748B] mb-1">Jenis transaksi</label>
-                            <select name="type" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                            <select name="type" x-model="transactionType" required class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
                                 <option value="Pemasukan">Pemasukan</option>
                                 <option value="Biaya Kru">Biaya Kru</option>
                                 <option value="Operasional">Operasional</option>

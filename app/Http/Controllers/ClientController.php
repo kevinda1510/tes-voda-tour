@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\CrewMember;
 use App\Models\Job;
-use App\Models\JobCrew;
 use App\Models\JobStatusHistory;
 use App\Models\OperationalExpense;
 use App\Models\Payment;
 use App\Services\ActivityLogService;
 use App\Services\ClientImportService;
+use App\Services\CrewAssignmentService;
 use App\Services\FinanceService;
 use App\Services\ReportExportService;
 use App\Support\Format;
@@ -30,6 +30,7 @@ class ClientController extends Controller
 {
     public function __construct(
         private readonly FinanceService $financeService,
+        private readonly CrewAssignmentService $crewAssignmentService,
         private readonly ActivityLogService $activityLogService,
         private readonly ClientImportService $clientImportService,
         private readonly ReportExportService $reportExportService
@@ -195,34 +196,27 @@ class ClientController extends Controller
                 ]);
             }
 
-            $crewNames = preg_split('/[,\n;]+/', (string) ($validated['crew_names'] ?? '')) ?: [];
-            foreach ($crewNames as $crewName) {
-                $crewName = trim($crewName);
-                if ($crewName === '') {
-                    continue;
-                }
+            $crewNames = collect(preg_split('/[,\n;]+/', (string) ($validated['crew_names'] ?? '')) ?: [])
+                ->map(static fn (string $crewName): string => trim($crewName))
+                ->filter()
+                ->unique()
+                ->values();
+            if ($crewNames->isNotEmpty()) {
+                $baseFee = intdiv($crewCost, $crewNames->count());
+                $remainder = $crewCost - ($baseFee * $crewNames->count());
 
-                $crew = CrewMember::query()->firstOrCreate(
-                    ['name' => $crewName],
-                    ['default_position' => 'Kru Tambahan', 'is_active' => true]
-                );
+                foreach ($crewNames as $index => $crewName) {
+                    $crew = CrewMember::query()->firstOrCreate(
+                        ['name' => $crewName],
+                        ['default_position' => 'Kru Tambahan', 'is_active' => true]
+                    );
 
-                JobCrew::query()->create([
-                    'job_id' => $job->id,
-                    'crew_member_id' => $crew->id,
-                    'position' => $crew->default_position,
-                    'fee' => 0,
-                    'assigned_date' => $job->job_date->toDateString(),
-                    'payment_status' => 'Belum Dibayar',
-                ]);
-            }
-
-            $crewAssignments = JobCrew::query()->where('job_id', $job->id)->get();
-            if ($crewCost > 0 && $crewAssignments->isNotEmpty()) {
-                $baseFee = intdiv($crewCost, $crewAssignments->count());
-                $remainder = $crewCost - ($baseFee * $crewAssignments->count());
-                foreach ($crewAssignments->values() as $index => $assignment) {
-                    $assignment->update(['fee' => $baseFee + ($index === $crewAssignments->count() - 1 ? $remainder : 0)]);
+                    $this->crewAssignmentService->assign(
+                        $job,
+                        $crew,
+                        $crew->default_position,
+                        $baseFee + ($index === $crewNames->count() - 1 ? $remainder : 0)
+                    );
                 }
             }
 
@@ -334,7 +328,6 @@ class ClientController extends Controller
             'job_date' => ['required', 'date'],
             'transaction_amount' => ['required', 'string'],
             'paid_amount' => ['nullable', 'string'],
-            'crew_cost' => ['nullable', 'string'],
             'operational_cost' => ['nullable', 'string'],
             'city' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
@@ -352,9 +345,6 @@ class ClientController extends Controller
             $paidAmount = array_key_exists('paid_amount', $validated)
                 ? Format::parseCurrency($validated['paid_amount'])
                 : $job->totalPaid();
-            $crewCost = array_key_exists('crew_cost', $validated)
-                ? Format::parseCurrency($validated['crew_cost'])
-                : $job->totalCrewCost();
             $operationalCost = array_key_exists('operational_cost', $validated)
                 ? Format::parseCurrency($validated['operational_cost'])
                 : $job->totalOperationalCost();
@@ -440,17 +430,6 @@ class ClientController extends Controller
                     }
                 }
 
-            }
-
-            $crewAssignments = $job->crewAssignments()->get();
-            if ($crewAssignments->isNotEmpty()) {
-                $baseFee = intdiv($crewCost, $crewAssignments->count());
-                $remainder = $crewCost - ($baseFee * $crewAssignments->count());
-                foreach ($crewAssignments->values() as $index => $assignment) {
-                    $assignment->update([
-                        'fee' => $baseFee + ($index === $crewAssignments->count() - 1 ? $remainder : 0),
-                    ]);
-                }
             }
 
             $systemExpenseName = 'Biaya lain-lain '.$job->job_code;

@@ -3,12 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
-use App\Models\CrewMember;
 use App\Models\Job;
 use App\Models\JobCrew;
 use App\Models\OperationalExpense;
 use App\Models\Payment;
 use App\Services\ActivityLogService;
+use App\Services\CrewAssignmentService;
 use App\Services\FinanceService;
 use App\Support\Format;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +20,7 @@ class FinanceController extends Controller
 {
     public function __construct(
         private readonly FinanceService $financeService,
+        private readonly CrewAssignmentService $crewAssignmentService,
         private readonly ActivityLogService $activityLogService
     ) {}
 
@@ -36,6 +37,12 @@ class FinanceController extends Controller
             ->values();
 
         $jobs = Job::query()->with('client')->where('status', '!=', 'Dibatalkan')->orderByDesc('job_date')->get();
+        $crewAssignments = JobCrew::query()
+            ->reportable('all')
+            ->with(['crewMember', 'job.client', 'crewPayments'])
+            ->get()
+            ->filter(static fn (JobCrew $assignment): bool => $assignment->remainingAmount() > 0)
+            ->values();
 
         return view('finance.index', [
             'period' => $bounds['period'],
@@ -45,6 +52,7 @@ class FinanceController extends Controller
             'recentTransactions' => $recentTransactions,
             'receivables' => $receivables,
             'jobs' => $jobs,
+            'crewAssignments' => $crewAssignments,
         ]);
     }
 
@@ -55,7 +63,8 @@ class FinanceController extends Controller
         }
 
         $validated = $request->validate([
-            'job_id' => ['required', 'integer', 'exists:jobs,id'],
+            'job_id' => ['required_if:type,Pemasukan,Operasional', 'nullable', 'integer', 'exists:jobs,id'],
+            'job_crew_id' => ['required_if:type,Biaya Kru', 'nullable', 'integer', 'exists:job_crew,id'],
             'transaction_date' => ['required', 'date'],
             'type' => ['required', 'in:Pemasukan,Biaya Kru,Operasional'],
             'amount' => ['required', 'string'],
@@ -67,6 +76,21 @@ class FinanceController extends Controller
         $amount = Format::parseCurrency($validated['amount']);
         if ($amount <= 0) {
             return back()->withErrors(['amount' => 'Nominal transaksi harus lebih dari 0.']);
+        }
+
+        if ($validated['type'] === 'Biaya Kru') {
+            $assignment = JobCrew::query()->findOrFail($validated['job_crew_id']);
+            $this->crewAssignmentService->pay(
+                $assignment,
+                $amount,
+                $validated['transaction_date'],
+                $validated['method'] ?? 'Transfer Bank',
+                null,
+                $validated['notes'] ?? null,
+                $request->user()
+            );
+
+            return back()->with('success', 'Pembayaran biaya kru berhasil dicatat.');
         }
 
         $job = Job::query()->with('client')->findOrFail($validated['job_id']);
@@ -86,20 +110,6 @@ class FinanceController extends Controller
                     'notes' => $validated['notes'] ?? null,
                     'recorded_by' => $request->user()->id,
                 ]);
-            } elseif ($validated['type'] === 'Biaya Kru') {
-                $crew = CrewMember::query()->first();
-                if ($crew) {
-                    JobCrew::query()->create([
-                        'job_id' => $job->id,
-                        'crew_member_id' => $crew->id,
-                        'position' => $crew->default_position,
-                        'fee' => $amount,
-                        'assigned_date' => $validated['transaction_date'],
-                        'payment_status' => 'Lunas',
-                        'paid_at' => now(),
-                        'notes' => $validated['notes'] ?? null,
-                    ]);
-                }
             } else {
                 $seq = (int) OperationalExpense::withTrashed()->max('id') + 1;
                 OperationalExpense::query()->create([

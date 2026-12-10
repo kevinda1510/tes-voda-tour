@@ -44,8 +44,7 @@ class ClientController extends Controller
         $bounds = Format::resolvePeriod($period);
 
         $summary = $this->financeService->summarizePeriod($period);
-        $periodJobs = $this->financeService->getReportableJobs($period, true);
-        $clientNetProfit = (int) $periodJobs->sum(static fn (Job $job): int => $job->receivedNetProfit());
+        $clientNetProfit = $this->financeService->receivedNetProfitForPeriod($period);
         $clientProfitMargin = $summary['total_revenue'] > 0
             ? round(($clientNetProfit / $summary['total_revenue']) * 100, 2)
             : 0.0;

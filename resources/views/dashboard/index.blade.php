@@ -60,8 +60,8 @@
                         <span class="text-xs font-medium text-[#64748B]">Total Laba Bersih</span>
                         <span class="voda-kpi-pill"></span>
                     </div>
-                    <div class="text-2xl sm:text-[26px] font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['net_profit']) }}</div>
-                    <div class="text-xs text-[#64748B] mt-2">Margin laba {{ \App\Support\Format::percent($summary['profit_margin']) }}</div>
+                    <div class="text-2xl sm:text-[26px] font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($clientNetProfit) }}</div>
+                    <div class="text-xs text-[#64748B] mt-2">Margin laba {{ \App\Support\Format::percent($clientProfitMargin) }}</div>
                 </div>
             @else
                 <div class="voda-card p-5">

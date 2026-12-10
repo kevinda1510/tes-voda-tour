@@ -36,6 +36,12 @@ class FinanceService
         return $query->get();
     }
 
+    public function receivedNetProfitForPeriod(?string $period = '2026-11'): int
+    {
+        return (int) $this->getReportableJobs($period, true)
+            ->sum(static fn (Job $job): int => $job->receivedNetProfit());
+    }
+
     /**
      * @return array{
      *   total_jobs: int,

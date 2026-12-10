@@ -456,6 +456,14 @@ class ClientControllerTest extends TestCase
             ->assertJsonPath('job.crew_cost', 2000000)
             ->assertJsonPath('job.operational_cost', 1000000)
             ->assertJsonPath('job.net_profit', 2000000);
+
+        $this->get(route('clients.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['Total Laba Bersih', 'Rp2.000.000']);
+
+        $this->get(route('dashboard', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['Total Laba Bersih', 'Rp2.000.000']);
     }
 
     public function test_client_net_profit_is_zero_when_no_payment_has_been_received(): void
@@ -539,5 +547,9 @@ class ClientControllerTest extends TestCase
             ->assertJsonPath('job.crew_cost', 2000000)
             ->assertJsonPath('job.operational_cost', 1000000)
             ->assertJsonPath('job.net_profit', 0);
+
+        $this->get(route('dashboard', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['Total Laba Bersih', 'Rp0']);
     }
 }

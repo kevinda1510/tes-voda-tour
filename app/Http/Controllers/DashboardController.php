@@ -27,6 +27,12 @@ class DashboardController extends Controller
         $canViewFinance = $user->hasPermission('finance.view');
 
         $summary = $this->financeService->summarizePeriod($period);
+        $clientNetProfit = $canViewFinance
+            ? $this->financeService->receivedNetProfitForPeriod($period)
+            : 0;
+        $clientProfitMargin = $summary['total_revenue'] > 0
+            ? round(($clientNetProfit / $summary['total_revenue']) * 100, 2)
+            : 0.0;
         $monthlyTrend = $canViewFinance ? $this->financeService->getMonthlyTrend($period, 6) : [];
         $periodJobs = $this->financeService->getReportableJobs($period, false);
 
@@ -106,6 +112,8 @@ class DashboardController extends Controller
             'periodLabel' => $bounds['label'],
             'canViewFinance' => $canViewFinance,
             'summary' => $summary,
+            'clientNetProfit' => $clientNetProfit,
+            'clientProfitMargin' => $clientProfitMargin,
             'monthlyTrend' => $monthlyTrend,
             'jobTypeDistribution' => $jobTypeDistribution,
             'teamPerformance' => $teamPerformance,

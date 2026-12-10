@@ -22,13 +22,11 @@ class FinanceService
         $bounds = Format::resolvePeriod($period);
 
         $query = Job::query()
-            ->with(['client', 'payments', 'crewAssignments.crewMember', 'operationalExpenses'])
+            ->with(['client', 'payments', 'crewAssignments.crewMember', 'crewAssignments.crewPayments', 'operationalExpenses'])
             ->when(! $includeCancelled, static fn (Builder $q) => $q->where('status', '!=', 'Dibatalkan'))
             ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
-                $q->whereBetween('job_date', [
-                    $bounds['start']->toDateString(),
-                    $bounds['end']->toDateString(),
-                ]);
+                $q->where('job_date', '>=', $bounds['start']->toDateString())
+                    ->where('job_date', '<', $bounds['end']->copy()->addDay()->toDateString());
             })
             ->orderByDesc('transaction_amount')
             ->orderByDesc('job_date');
@@ -76,10 +74,8 @@ class FinanceService
             ->with(['payments'])
             ->where('status', 'Dibatalkan')
             ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
-                $q->whereBetween('job_date', [
-                    $bounds['start']->toDateString(),
-                    $bounds['end']->toDateString(),
-                ]);
+                $q->where('job_date', '>=', $bounds['start']->toDateString())
+                    ->where('job_date', '<', $bounds['end']->copy()->addDay()->toDateString());
             })
             ->get();
 
@@ -88,13 +84,12 @@ class FinanceService
         $totalPaid = (int) $jobs->sum(static fn (Job $job): int => $job->totalPaid())
             + (int) $cancelledJobs->sum(static fn (Job $job): int => $job->totalPaid());
         $totalReceivables = (int) $jobs->sum(static fn (Job $job): int => $job->remainingBalance());
-        $totalCrewCost = (int) $jobs->sum(static fn (Job $job): int => $job->totalCrewCost())
-            + (int) $cancelledJobs->sum(static fn (Job $job): int => $job->totalCrewCost());
+        $totalCrewCost = (int) $jobs->sum(static fn (Job $job): int => $job->totalCrewCost());
 
         $paidCrewCost = (int) $jobs->sum(static function (Job $job): int {
-            return (int) $job->crewAssignments
-                ->where('payment_status', 'Lunas')
-                ->sum('fee');
+            return (int) $job->crewAssignments->sum(
+                static fn (JobCrew $assignment): int => $assignment->paidAmount()
+            );
         });
         $unpaidCrewCost = max(0, $totalCrewCost - $paidCrewCost);
 
@@ -102,10 +97,8 @@ class FinanceService
             + (int) $cancelledJobs->sum(static fn (Job $job): int => $job->totalOperationalCost());
         $generalOpExQuery = OperationalExpense::query()->whereNull('job_id');
         if ($bounds['start'] && $bounds['end']) {
-            $generalOpExQuery->whereBetween('expense_date', [
-                $bounds['start']->toDateString(),
-                $bounds['end']->toDateString(),
-            ]);
+            $generalOpExQuery->where('expense_date', '>=', $bounds['start']->toDateString())
+                ->where('expense_date', '<', $bounds['end']->copy()->addDay()->toDateString());
         }
         $generalOpEx = (int) $generalOpExQuery->sum('amount');
 
@@ -127,18 +120,25 @@ class FinanceService
         $cashInQuery = Payment::query()
             ->where('verification_status', '!=', 'Ditolak')
             ->whereHas('job');
-        $crewOutQuery = CrewPayment::query();
+        $crewOutQuery = CrewPayment::query()->selectRaw(
+            'COALESCE(SUM(CASE WHEN type = ? THEN amount WHEN type = ? THEN -amount ELSE 0 END), 0) AS net_outflow',
+            [CrewPayment::TYPE_PAYMENT, CrewPayment::TYPE_REFUND]
+        );
         $opexOutQuery = OperationalExpense::query();
 
         if ($bounds['start'] && $bounds['end']) {
-            $range = [$bounds['start']->toDateString(), $bounds['end']->toDateString()];
-            $cashInQuery->whereBetween('payment_date', $range);
-            $crewOutQuery->whereBetween('paid_date', $range);
-            $opexOutQuery->whereBetween('expense_date', $range);
+            $startDate = $bounds['start']->toDateString();
+            $endDate = $bounds['end']->copy()->addDay()->toDateString();
+            $cashInQuery->where('payment_date', '>=', $startDate)
+                ->where('payment_date', '<', $endDate);
+            $crewOutQuery->where('paid_date', '>=', $startDate)
+                ->where('paid_date', '<', $endDate);
+            $opexOutQuery->where('expense_date', '>=', $startDate)
+                ->where('expense_date', '<', $endDate);
         }
 
         $cashInflow = (int) $cashInQuery->sum('amount');
-        $cashOutflow = (int) $crewOutQuery->sum('amount') + (int) $opexOutQuery->sum('amount');
+        $cashOutflow = (int) $crewOutQuery->value('net_outflow') + (int) $opexOutQuery->sum('amount');
 
         return [
             'total_jobs' => $jobs->count(),
@@ -221,22 +221,26 @@ class FinanceService
                 'is_inflow' => true,
             ]);
 
-        $crewOut = JobCrew::query()
-            ->with(['job.client', 'crewMember'])
-            ->where('payment_status', 'Lunas')
-            ->where('fee', '>', 0)
-            ->latest('assigned_date')
+        $crewOut = CrewPayment::query()
+            ->with(['jobCrew.job.client', 'jobCrew.crewMember'])
+            ->latest('paid_date')
             ->limit($limit)
             ->get()
-            ->map(static fn (JobCrew $jc): array => [
-                'id' => $jc->id,
-                'type' => 'crew',
-                'title' => 'Honor '.($jc->crewMember?->name ?? 'Kru').' · '.($jc->job?->client?->name ?? ''),
-                'date' => $jc->assigned_date,
-                'category' => 'Biaya kru',
-                'amount' => $jc->fee,
-                'is_inflow' => false,
-            ]);
+            ->map(static function (CrewPayment $payment): array {
+                $isRefund = $payment->type === CrewPayment::TYPE_REFUND;
+                $assignment = $payment->jobCrew;
+
+                return [
+                    'id' => $payment->id,
+                    'type' => $isRefund ? 'crew_refund' : 'crew',
+                    'title' => ($isRefund ? 'Refund honor ' : 'Honor ')
+                        .($assignment?->crewMember?->name ?? 'Kru').' · '.($assignment?->job?->client?->name ?? ''),
+                    'date' => $payment->paid_date,
+                    'category' => $isRefund ? 'Refund kru' : 'Biaya kru',
+                    'amount' => (int) $payment->amount,
+                    'is_inflow' => $isRefund,
+                ];
+            });
 
         $opexOut = OperationalExpense::query()
             ->with('client')

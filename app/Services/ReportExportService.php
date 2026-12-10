@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Client;
 use App\Models\CompanySetting;
+use App\Models\CrewPayment;
 use App\Models\DailyReport;
 use App\Models\Job;
 use App\Models\JobCrew;
@@ -11,9 +11,12 @@ use App\Models\OperationalExpense;
 use App\Models\Payment;
 use App\Models\User;
 use App\Support\Format;
+use Carbon\Carbon;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Response;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -23,9 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportExportService
 {
-    public function __construct(private readonly FinanceService $financeService)
-    {
-    }
+    public function __construct(private readonly FinanceService $financeService) {}
 
     /**
      * @param  array<string, mixed>  $filters
@@ -69,13 +70,13 @@ class ReportExportService
      */
     public function downloadExcel(array $dataset, string $filename): StreamedResponse
     {
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Laporan');
 
         $companyName = CompanySetting::getValue('company_name', 'Voda Trip') ?: 'Voda Trip';
         $lastColIndex = max(1, count($dataset['headers']));
-        $lastCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($lastColIndex);
+        $lastCol = Coordinate::stringFromColumnIndex($lastColIndex);
 
         // Title block
         $sheet->setCellValue('A1', strtoupper($companyName).' — '.$dataset['title']);
@@ -98,7 +99,7 @@ class ReportExportService
         // Headers row 4
         $headerRow = 4;
         foreach ($dataset['headers'] as $idx => $header) {
-            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
             $sheet->setCellValue($col.$headerRow, $header);
         }
         $sheet->getStyle("A{$headerRow}:{$lastCol}{$headerRow}")->applyFromArray([
@@ -113,7 +114,7 @@ class ReportExportService
         $currencyCols = array_flip($dataset['currency_columns']);
         foreach ($dataset['rows'] as $row) {
             foreach ($row as $colIdx => $cellVal) {
-                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colIdx + 1);
+                $col = Coordinate::stringFromColumnIndex($colIdx + 1);
                 if (isset($currencyCols[$colIdx]) && is_numeric($cellVal)) {
                     $sheet->setCellValue($col.$rowNum, (float) $cellVal);
                     $sheet->getStyle($col.$rowNum)->getNumberFormat()->setFormatCode('"Rp"#,##0');
@@ -146,7 +147,7 @@ class ReportExportService
         }
 
         for ($c = 1; $c <= $lastColIndex; $c++) {
-            $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+            $col = Coordinate::stringFromColumnIndex($c);
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
@@ -161,7 +162,7 @@ class ReportExportService
     /**
      * @param  array{title: string, period_label: string, headers: array<int, string>, rows: array<int, array<int, string|int|float>>, summary: array<string, string>, currency_columns: array<int, int>}  $dataset
      */
-    public function downloadPdf(array $dataset, string $filename): \Illuminate\Http\Response
+    public function downloadPdf(array $dataset, string $filename): Response
     {
         $html = view('exports.report-pdf', [
             'dataset' => $dataset,
@@ -172,7 +173,7 @@ class ReportExportService
             'isPrint' => false,
         ])->render();
 
-        $options = new Options();
+        $options = new Options;
         $options->set('isHtml5ParserEnabled', true);
         $options->set('defaultFont', 'DejaVu Sans');
 
@@ -188,7 +189,7 @@ class ReportExportService
     }
 
     /**
-     * @param  array{start: \Carbon\Carbon|null, end: \Carbon\Carbon|null}  $bounds
+     * @param  array{start: Carbon|null, end: Carbon|null}  $bounds
      * @param  array<string, mixed>  $filters
      */
     private function clientsReport(array $bounds, string $periodLabel, array $filters): array
@@ -196,7 +197,10 @@ class ReportExportService
         $jobs = Job::query()
             ->with(['client', 'payments', 'crewAssignments.crewMember', 'operationalExpenses'])
             ->where('status', '!=', 'Dibatalkan')
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('job_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
+            ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
+                $q->where('job_date', '>=', $bounds['start']->toDateString())
+                    ->where('job_date', '<', $bounds['end']->copy()->addDay()->toDateString());
+            })
             ->when(! empty($filters['status']), static fn (Builder $q) => $q->where('status', $filters['status']))
             ->orderBy('job_code')
             ->get();
@@ -238,14 +242,17 @@ class ReportExportService
     }
 
     /**
-     * @param  array{start: \Carbon\Carbon|null, end: \Carbon\Carbon|null}  $bounds
+     * @param  array{start: Carbon|null, end: Carbon|null}  $bounds
      * @param  array<string, mixed>  $filters
      */
     private function jobsReport(array $bounds, string $periodLabel, array $filters): array
     {
         $jobs = Job::query()
             ->with(['client', 'crewAssignments.crewMember'])
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('job_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
+            ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
+                $q->where('job_date', '>=', $bounds['start']->toDateString())
+                    ->where('job_date', '<', $bounds['end']->copy()->addDay()->toDateString());
+            })
             ->when(! empty($filters['category']), static fn (Builder $q) => $q->where('job_type', $filters['category']))
             ->orderBy('job_date')
             ->get();
@@ -311,14 +318,15 @@ class ReportExportService
     }
 
     /**
-     * @param  array{start: \Carbon\Carbon|null, end: \Carbon\Carbon|null}  $bounds
+     * @param  array{start: Carbon|null, end: Carbon|null}  $bounds
      */
     private function cashflowReport(array $bounds, string $periodLabel): array
     {
         $payments = Payment::query()
             ->with(['client', 'job'])
             ->where('verification_status', '!=', 'Ditolak')
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('payment_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
+            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->where('payment_date', '>=', $bounds['start']->toDateString())
+                ->where('payment_date', '<', $bounds['end']->copy()->addDay()->toDateString()))
             ->get()
             ->map(static fn (Payment $p): array => [
                 'date' => $p->payment_date,
@@ -327,22 +335,36 @@ class ReportExportService
 
         $expenses = OperationalExpense::query()
             ->with('client')
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('expense_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
+            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->where('expense_date', '>=', $bounds['start']->toDateString())
+                ->where('expense_date', '<', $bounds['end']->copy()->addDay()->toDateString()))
             ->get()
             ->map(static fn (OperationalExpense $e): array => [
                 'date' => $e->expense_date,
                 'row' => [Format::dateId($e->expense_date), 'Operasional', $e->client?->name ?? 'Umum', $e->name, $e->category, 0, (int) $e->amount],
             ]);
 
-        $crewOut = JobCrew::query()
-            ->with(['job.client', 'crewMember'])
-            ->where('payment_status', 'Lunas')
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('assigned_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
+        $crewOut = CrewPayment::query()
+            ->with(['jobCrew.job.client', 'jobCrew.crewMember'])
+            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->where('paid_date', '>=', $bounds['start']->toDateString())
+                ->where('paid_date', '<', $bounds['end']->copy()->addDay()->toDateString()))
             ->get()
-            ->map(static fn (JobCrew $jc): array => [
-                'date' => $jc->assigned_date,
-                'row' => [Format::dateId($jc->assigned_date), 'Biaya Kru', $jc->job?->client?->name ?? '-', 'Honor '.($jc->crewMember?->name ?? 'Kru'), $jc->position, 0, (int) $jc->fee],
-            ]);
+            ->map(static function (CrewPayment $payment): array {
+                $isRefund = $payment->type === CrewPayment::TYPE_REFUND;
+                $assignment = $payment->jobCrew;
+
+                return [
+                    'date' => $payment->paid_date,
+                    'row' => [
+                        Format::dateId($payment->paid_date),
+                        $isRefund ? 'Refund Kru' : 'Biaya Kru',
+                        $assignment?->job?->client?->name ?? '-',
+                        ($isRefund ? 'Refund honor ' : 'Honor ').($assignment?->crewMember?->name ?? 'Kru'),
+                        $payment->method,
+                        $isRefund ? (int) $payment->amount : 0,
+                        $isRefund ? 0 : (int) $payment->amount,
+                    ],
+                ];
+            });
 
         $merged = $payments->concat($expenses)->concat($crewOut)->sortByDesc(static fn (array $r): int => $r['date']->timestamp)->values();
         $rows = $merged->pluck('row')->all();
@@ -430,26 +452,28 @@ class ReportExportService
     }
 
     /**
-     * @param  array{start: \Carbon\Carbon|null, end: \Carbon\Carbon|null}  $bounds
+     * @param  array{start: Carbon|null, end: Carbon|null}  $bounds
      * @param  array<string, mixed>  $filters
      */
     private function crewReport(array $bounds, string $periodLabel, array $filters): array
     {
         $items = JobCrew::query()
-            ->with(['job.client', 'crewMember'])
-            ->whereHas('job', static fn (Builder $q) => $q->where('status', '!=', 'Dibatalkan'))
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('assigned_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
+            ->reportable($bounds['period'])
+            ->with(['job.client', 'crewMember', 'crewPayments'])
             ->when(! empty($filters['category']), static fn (Builder $q) => $q->where('position', $filters['category']))
-            ->orderByDesc('assigned_date')
-            ->get();
+            ->get()
+            ->sortByDesc(static fn (JobCrew $assignment): int => $assignment->job?->job_date?->timestamp ?? 0)
+            ->values();
 
         $rows = $items->map(static fn (JobCrew $jc, int $i): array => [
             $i + 1,
             $jc->job?->client?->name ?? '-',
             $jc->crewMember?->name ?? '-',
             $jc->position,
-            Format::dateId($jc->assigned_date),
+            Format::dateId($jc->job?->job_date),
             (int) $jc->fee,
+            $jc->paidAmount(),
+            $jc->remainingAmount(),
             $jc->payment_status,
         ])->all();
 
@@ -457,26 +481,30 @@ class ReportExportService
             'key' => 'crew',
             'title' => 'Laporan Biaya & Honor Kru',
             'period_label' => $periodLabel,
-            'headers' => ['No', 'Klien / Pekerjaan', 'Nama Kru', 'Posisi', 'Tanggal', 'Nominal Honor', 'Status Pembayaran'],
+            'headers' => ['No', 'Klien / Pekerjaan', 'Nama Kru', 'Posisi', 'Tanggal Pekerjaan', 'Nominal Honor', 'Sudah Dibayar', 'Sisa Honor', 'Status Pembayaran'],
             'rows' => $rows,
-            'currency_columns' => [5],
+            'currency_columns' => [5, 6, 7],
             'summary' => [
                 'Total Penugasan' => (string) $items->count(),
                 'Total Biaya Kru' => Format::rupiah($items->sum('fee')),
-                'Belum Dibayar' => Format::rupiah($items->where('payment_status', 'Belum Dibayar')->sum('fee')),
+                'Sudah Dibayar' => Format::rupiah($items->sum(static fn (JobCrew $assignment): int => $assignment->paidAmount())),
+                'Belum Dibayar' => Format::rupiah($items->sum(static fn (JobCrew $assignment): int => $assignment->remainingAmount())),
             ],
         ];
     }
 
     /**
-     * @param  array{start: \Carbon\Carbon|null, end: \Carbon\Carbon|null}  $bounds
+     * @param  array{start: Carbon|null, end: Carbon|null}  $bounds
      * @param  array<string, mixed>  $filters
      */
     private function operationalReport(array $bounds, string $periodLabel, array $filters): array
     {
         $items = OperationalExpense::query()
             ->with('client')
-            ->when($bounds['start'] && $bounds['end'], static fn (Builder $q) => $q->whereBetween('expense_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]))
+            ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
+                $q->where('expense_date', '>=', $bounds['start']->toDateString())
+                    ->where('expense_date', '<', $bounds['end']->copy()->addDay()->toDateString());
+            })
             ->when(! empty($filters['category']), static fn (Builder $q) => $q->where('category', $filters['category']))
             ->orderByDesc('expense_date')
             ->get();
@@ -504,7 +532,6 @@ class ReportExportService
             ],
         ];
     }
-
 
     private function teamReport(string $periodLabel): array
     {

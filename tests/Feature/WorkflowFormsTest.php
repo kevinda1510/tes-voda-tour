@@ -11,6 +11,8 @@ use App\Models\OperationalExpense;
 use App\Models\Payment;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\CrewAssignmentService;
+use App\Services\FinanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -330,6 +332,48 @@ class WorkflowFormsTest extends TestCase
         ]);
     }
 
+    public function test_finance_and_crew_reports_use_job_date_net_ledger_and_exclude_cancelled_crew_costs(): void
+    {
+        $this->travelTo('2026-12-01 10:00:00');
+        $user = $this->createAdmin();
+        $novemberJob = $this->createJob('VT-RPT-001');
+        $novemberJob->update(['job_date' => '2026-11-30']);
+        $decemberJob = $this->createJob('VT-RPT-002');
+        $decemberJob->update(['job_date' => '2026-12-01']);
+        $cancelledJob = $this->createJob('VT-RPT-003');
+        $cancelledJob->update(['job_date' => '2026-11-15', 'status' => 'Dibatalkan']);
+
+        $novemberAssignment = $this->createAssignmentForJob($novemberJob, 'Kru Aktif November', 1_000_000, '2026-10-01');
+        $this->createAssignmentForJob($decemberJob, 'Kru Pekerjaan Desember', 200_000, '2026-11-30');
+        $cancelledAssignment = $this->createAssignmentForJob($cancelledJob, 'Kru Batal November', 300_000, '2026-11-15');
+
+        $service = app(CrewAssignmentService::class);
+        $service->pay($novemberAssignment, 600_000, '2026-11-30', 'Transfer Bank', null, null, $user);
+        $service->refund($novemberAssignment, 100_000, '2026-11-30', 'Transfer Bank', null, 'Refund parsial', $user);
+        $service->pay($cancelledAssignment, 100_000, '2026-11-15', 'Transfer Bank', null, null, $user);
+
+        $summary = app(FinanceService::class)->summarizePeriod('2026-11');
+
+        $this->assertSame(1_000_000, $summary['total_crew_cost']);
+        $this->assertSame(500_000, $summary['paid_crew_cost']);
+        $this->assertSame(500_000, $summary['unpaid_crew_cost']);
+        $this->assertSame(600_000, $summary['cash_outflow']);
+
+        $this->actingAs($user)
+            ->get(route('reports.preview', ['type' => 'crew', 'period' => '2026-11']))
+            ->assertOk()
+            ->assertSee('Kru Aktif November')
+            ->assertSee('Rp1.000.000')
+            ->assertSee('Rp500.000')
+            ->assertDontSee('Kru Pekerjaan Desember')
+            ->assertDontSee('Kru Batal November');
+
+        $this->get(route('reports.preview', ['type' => 'cashflow', 'period' => '2026-11']))
+            ->assertOk()
+            ->assertSee('Refund Kru')
+            ->assertSee('Rp100.000');
+    }
+
     public function test_admin_can_delete_an_operational_expense_and_audit_the_action(): void
     {
         $user = $this->createAdmin();
@@ -463,6 +507,24 @@ class WorkflowFormsTest extends TestCase
             'position' => 'FG',
             'fee' => 500000,
             'assigned_date' => '2026-12-10',
+            'payment_status' => 'Belum Dibayar',
+        ]);
+    }
+
+    private function createAssignmentForJob(Job $job, string $crewName, int $fee, string $assignedDate): JobCrew
+    {
+        $crewMember = CrewMember::query()->create([
+            'name' => $crewName,
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+
+        return JobCrew::query()->create([
+            'job_id' => $job->id,
+            'crew_member_id' => $crewMember->id,
+            'position' => 'FG',
+            'fee' => $fee,
+            'assigned_date' => $assignedDate,
             'payment_status' => 'Belum Dibayar',
         ]);
     }

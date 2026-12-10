@@ -2,6 +2,7 @@
     $user = auth()->user();
     $canClient = $user && ($user->isAdmin() || $user->isManager() || $user->hasPermission('clients.manage'));
     $canFinance = $user && ($user->isAdmin() || $user->hasPermission('finance.view'));
+    $canViewCostMenus = $user && ! $user->isAdmin();
     $canTeam = $user && ($user->isAdmin() || $user->isManager());
     $canReports = $user && ($user->isAdmin() || $user->isManager() || $user->hasPermission('exports.all'));
     $canSettings = $user && $user->isAdmin();
@@ -116,22 +117,24 @@
             Piutang Klien
         @endunless
     </a>
-    <a href="{{ route('crew-costs.index') }}" class="{{ $linkClass('crew-costs.*') }}" title="Biaya Kru">
-        @unless($mobile)
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/></svg>
-            <span x-show="!sidebarCollapsed" class="truncate">Biaya Kru</span>
-        @else
-            Biaya Kru
-        @endunless
-    </a>
-    <a href="{{ route('operational-expenses.index') }}" class="{{ $linkClass('operational-expenses.*') }}" title="Biaya Operasional">
-        @unless($mobile)
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-            <span x-show="!sidebarCollapsed" class="truncate">Biaya Operasional</span>
-        @else
-            Biaya Operasional
-        @endunless
-    </a>
+    @if($canViewCostMenus)
+        <a href="{{ route('crew-costs.index') }}" class="{{ $linkClass('crew-costs.*') }}" title="Biaya Kru">
+            @unless($mobile)
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"/></svg>
+                <span x-show="!sidebarCollapsed" class="truncate">Biaya Kru</span>
+            @else
+                Biaya Kru
+            @endunless
+        </a>
+        <a href="{{ route('operational-expenses.index') }}" class="{{ $linkClass('operational-expenses.*') }}" title="Biaya Operasional">
+            @unless($mobile)
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                <span x-show="!sidebarCollapsed" class="truncate">Biaya Operasional</span>
+            @else
+                Biaya Operasional
+            @endunless
+        </a>
+    @endif
 </div>
 @endif
 

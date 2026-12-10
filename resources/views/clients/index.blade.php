@@ -466,7 +466,9 @@
                     <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Total honor kru</label>
                         <p class="rounded-lg border border-[#E5E9ED] bg-[#F8FAFC] px-3 py-2 text-sm text-[#172B3A]" x-text="formatRp(editForm.crew_cost)"></p>
-                        <p class="mt-1 text-[11px] text-[#64748B]">Ubah honor tiap penugasan melalui <a href="{{ route('crew-costs.index') }}" class="font-semibold text-[#D04A0A] underline">Biaya Kru</a>.</p>
+                        @unless(auth()->user()->isAdmin())
+                            <p class="mt-1 text-[11px] text-[#64748B]">Ubah honor tiap penugasan melalui <a href="{{ route('crew-costs.index') }}" class="font-semibold text-[#D04A0A] underline">Biaya Kru</a>.</p>
+                        @endunless
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Biaya lain-lain (Rp)</label>

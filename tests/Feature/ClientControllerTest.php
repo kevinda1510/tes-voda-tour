@@ -116,6 +116,47 @@ class ClientControllerTest extends TestCase
             ->assertSee('Klien Baru Desember');
     }
 
+    public function test_owner_navigation_hides_cost_menus_but_keeps_cost_columns_in_client_table(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Owner',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('clients.index'))
+            ->assertOk()
+            ->assertDontSee(route('crew-costs.index'), false)
+            ->assertDontSee(route('operational-expenses.index'), false)
+            ->assertDontSee('Biaya Kru')
+            ->assertDontSee('Biaya Operasional')
+            ->assertSee('Biaya kru')
+            ->assertSee('Biaya lain-lain');
+    }
+
+    public function test_non_owner_with_finance_permission_keeps_cost_navigation_menus(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'manager',
+            'name' => 'Manager',
+            'permissions' => ['finance.view' => true],
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee(route('crew-costs.index'), false)
+            ->assertSee(route('operational-expenses.index'), false);
+    }
+
     public function test_crew_names_are_saved_from_text_and_whatsapp_is_rendered_as_full_link(): void
     {
         $this->travelTo('2026-12-09 10:00:00');

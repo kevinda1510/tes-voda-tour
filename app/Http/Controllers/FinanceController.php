@@ -30,6 +30,10 @@ class FinanceController extends Controller
         $bounds = Format::resolvePeriod($period);
 
         $summary = $this->financeService->summarizePeriod($period);
+        $receivedNetProfit = $this->financeService->receivedNetProfitForPeriod($period);
+        $receivedProfitMargin = $summary['total_revenue'] > 0
+            ? round(($receivedNetProfit / $summary['total_revenue']) * 100, 2)
+            : 0.0;
         $monthlyTrend = $this->financeService->getMonthlyTrend($period, 6);
         $recentTransactions = $this->financeService->getRecentTransactions(8);
         $receivables = $this->financeService->getReportableJobs($period, false)
@@ -48,6 +52,8 @@ class FinanceController extends Controller
             'period' => $bounds['period'],
             'periodLabel' => $bounds['label'],
             'summary' => $summary,
+            'receivedNetProfit' => $receivedNetProfit,
+            'receivedProfitMargin' => $receivedProfitMargin,
             'monthlyTrend' => $monthlyTrend,
             'recentTransactions' => $recentTransactions,
             'receivables' => $receivables,

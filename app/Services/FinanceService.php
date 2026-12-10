@@ -192,7 +192,7 @@ class FinanceService
                 'label' => $shortMonths[$monthStart->month],
                 'revenue' => $summary['total_revenue'],
                 'cost' => $summary['total_cost'],
-                'profit' => $summary['net_profit'],
+                'profit' => $this->receivedNetProfitForPeriod($key),
                 'jobs_count' => $summary['total_jobs'],
             ];
         }

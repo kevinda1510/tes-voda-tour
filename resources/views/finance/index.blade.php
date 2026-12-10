@@ -51,8 +51,8 @@
             </div>
             <div class="rounded-xl bg-[#12334F] text-white p-5">
                 <div class="text-xs font-medium text-slate-300">Total Laba</div>
-                <div class="text-xl font-bold mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['net_profit']) }}</div>
-                <div class="text-xs text-slate-300 mt-2">Margin {{ \App\Support\Format::percent($summary['profit_margin']) }}</div>
+                <div class="text-xl font-bold mt-2 tabular-nums">{{ \App\Support\Format::rupiah($receivedNetProfit) }}</div>
+                <div class="text-xs text-slate-300 mt-2">Margin {{ \App\Support\Format::percent($receivedProfitMargin) }}</div>
             </div>
             <div class="voda-card p-5">
                 <div class="text-xs font-medium text-[#64748B]">Sisa Piutang</div>
@@ -89,7 +89,7 @@
                     <div class="h-3 rounded-full overflow-hidden bg-[#F4F6F7] flex mt-3">
                         <div class="bg-[#28596B] h-full" style="width: {{ min(100, $summary['crew_cost_ratio']) }}%"></div>
                         <div class="bg-slate-300 h-full" style="width: {{ min(100, $summary['operational_cost_ratio']) }}%"></div>
-                        <div class="bg-[#D04A0A] h-full" style="width: {{ max(0, min(100, $summary['profit_margin'])) }}%"></div>
+                        <div class="bg-[#D04A0A] h-full" style="width: {{ max(0, min(100, $receivedProfitMargin)) }}%"></div>
                     </div>
 
                     <div class="space-y-3 mt-5 text-xs">
@@ -110,9 +110,9 @@
                         <div class="flex items-center justify-between">
                             <div>
                                 <div class="font-medium text-[#172B3A] inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#D04A0A]"></span> Laba bersih</div>
-                                <div class="text-[11px] text-[#64748B] pl-3.5">{{ \App\Support\Format::percent($summary['profit_margin']) }}</div>
+                                <div class="text-[11px] text-[#64748B] pl-3.5">{{ \App\Support\Format::percent($receivedProfitMargin) }}</div>
                             </div>
-                            <span class="font-semibold text-[#172B3A] tabular-nums">{{ \App\Support\Format::rupiah($summary['net_profit']) }}</span>
+                            <span class="font-semibold text-[#172B3A] tabular-nums">{{ \App\Support\Format::rupiah($receivedNetProfit) }}</span>
                         </div>
                     </div>
                 </div>

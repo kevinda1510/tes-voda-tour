@@ -781,6 +781,13 @@ class ClientControllerTest extends TestCase
         $this->get(route('dashboard', ['period' => '2026-12']))
             ->assertOk()
             ->assertSeeInOrder(['Total Laba Bersih', 'Rp4.000.000']);
+
+        $this->get(route('finance.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['Total Laba', 'Rp4.000.000']);
+
+        $monthlyTrend = app(FinanceService::class)->getMonthlyTrend('2026-12', 6);
+        $this->assertSame(4000000, $monthlyTrend[5]['profit']);
     }
 
     public function test_client_net_profit_is_zero_when_no_payment_has_been_received(): void
@@ -868,5 +875,12 @@ class ClientControllerTest extends TestCase
         $this->get(route('dashboard', ['period' => '2026-12']))
             ->assertOk()
             ->assertSeeInOrder(['Total Laba Bersih', 'Rp0']);
+
+        $this->get(route('finance.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['Total Laba', 'Rp0']);
+
+        $monthlyTrend = app(FinanceService::class)->getMonthlyTrend('2026-12', 6);
+        $this->assertSame(0, $monthlyTrend[5]['profit']);
     }
 }

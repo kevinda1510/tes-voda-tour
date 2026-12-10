@@ -193,6 +193,13 @@ class Job extends Model
         return (int) $this->transaction_amount - $this->totalCost();
     }
 
+    public function receivedNetProfit(): int
+    {
+        $totalPaid = $this->totalPaid();
+
+        return $totalPaid > 0 ? $totalPaid - $this->totalCost() : 0;
+    }
+
     public function profitMargin(): float
     {
         $baseAmount = $this->status === 'Dibatalkan'

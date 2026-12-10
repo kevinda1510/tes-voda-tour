@@ -260,6 +260,7 @@ class ClientController extends Controller
     public function show(Job $job): JsonResponse
     {
         $job->load(['client.jobs', 'payments', 'crewAssignments.crewMember', 'operationalExpenses', 'statusHistories.user']);
+        $totalPaid = $job->totalPaid();
 
         return response()->json([
             'job' => [
@@ -276,11 +277,11 @@ class ClientController extends Controller
                 'location' => $job->location ?? '-',
                 'needs_detail' => $job->needs_detail ?? '-',
                 'transaction_amount' => (int) $job->transaction_amount,
-                'total_paid' => $job->totalPaid(),
+                'total_paid' => $totalPaid,
                 'remaining_balance' => $job->remainingBalance(),
                 'crew_cost' => $job->totalCrewCost(),
                 'operational_cost' => $job->totalOperationalCost(),
-                'net_profit' => $job->netProfit(),
+                'net_profit' => $totalPaid > 0 ? $totalPaid - $job->totalCost() : 0,
                 'crew_summary' => $job->crewNamesSummary(),
                 'notes' => $job->notes ?? '-',
             ],
@@ -433,51 +434,52 @@ class ClientController extends Controller
                     }
                 }
 
-                $crewAssignments = $job->crewAssignments()->get();
-                if ($crewAssignments->isNotEmpty()) {
-                    $baseFee = intdiv($crewCost, $crewAssignments->count());
-                    $remainder = $crewCost - ($baseFee * $crewAssignments->count());
-                    foreach ($crewAssignments->values() as $index => $assignment) {
-                        $assignment->update([
-                            'fee' => $baseFee + ($index === $crewAssignments->count() - 1 ? $remainder : 0),
-                        ]);
-                    }
+            }
+
+            $crewAssignments = $job->crewAssignments()->get();
+            if ($crewAssignments->isNotEmpty()) {
+                $baseFee = intdiv($crewCost, $crewAssignments->count());
+                $remainder = $crewCost - ($baseFee * $crewAssignments->count());
+                foreach ($crewAssignments->values() as $index => $assignment) {
+                    $assignment->update([
+                        'fee' => $baseFee + ($index === $crewAssignments->count() - 1 ? $remainder : 0),
+                    ]);
                 }
+            }
 
-                $systemExpenseName = 'Biaya lain-lain '.$job->job_code;
-                $systemExpenses = $job->operationalExpenses()
-                    ->withTrashed()
-                    ->where('name', $systemExpenseName)
-                    ->get();
+            $systemExpenseName = 'Biaya lain-lain '.$job->job_code;
+            $systemExpenses = $job->operationalExpenses()
+                ->withTrashed()
+                ->where('name', $systemExpenseName)
+                ->get();
 
-                if ($operationalCost > 0) {
-                    $systemExpense = $systemExpenses->first();
-                    if ($systemExpense) {
-                        $systemExpense->restore();
-                        $systemExpense->update([
-                            'expense_date' => $job->job_date,
-                            'amount' => $operationalCost,
-                            'client_id' => $job->client_id,
-                            'category' => 'Operasional Lainnya',
-                        ]);
-                    } else {
-                        $expenseSeq = (int) OperationalExpense::withTrashed()->max('id') + 1;
-                        OperationalExpense::query()->create([
-                            'expense_code' => 'EXP-'.now()->format('ym').'-'.str_pad((string) $expenseSeq, 4, '0', STR_PAD_LEFT),
-                            'job_id' => $job->id,
-                            'client_id' => $job->client_id,
-                            'expense_date' => $job->job_date,
-                            'name' => $systemExpenseName,
-                            'category' => 'Operasional Lainnya',
-                            'amount' => $operationalCost,
-                            'notes' => 'Dicatat melalui Database Klien',
-                            'recorded_by' => $request->user()->id,
-                        ]);
-                    }
+            if ($operationalCost > 0) {
+                $systemExpense = $systemExpenses->first();
+                if ($systemExpense) {
+                    $systemExpense->restore();
+                    $systemExpense->update([
+                        'expense_date' => $job->job_date,
+                        'amount' => $operationalCost,
+                        'client_id' => $job->client_id,
+                        'category' => 'Operasional Lainnya',
+                    ]);
                 } else {
-                    foreach ($systemExpenses as $systemExpense) {
-                        $systemExpense->delete();
-                    }
+                    $expenseSeq = (int) OperationalExpense::withTrashed()->max('id') + 1;
+                    OperationalExpense::query()->create([
+                        'expense_code' => 'EXP-'.now()->format('ym').'-'.str_pad((string) $expenseSeq, 4, '0', STR_PAD_LEFT),
+                        'job_id' => $job->id,
+                        'client_id' => $job->client_id,
+                        'expense_date' => $job->job_date,
+                        'name' => $systemExpenseName,
+                        'category' => 'Operasional Lainnya',
+                        'amount' => $operationalCost,
+                        'notes' => 'Dicatat melalui Database Klien',
+                        'recorded_by' => $request->user()->id,
+                    ]);
+                }
+            } else {
+                foreach ($systemExpenses as $systemExpense) {
+                    $systemExpense->delete();
                 }
             }
 

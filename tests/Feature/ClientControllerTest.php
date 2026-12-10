@@ -373,4 +373,144 @@ class ClientControllerTest extends TestCase
             ->assertSee('text-white bg-red-700 border-red-800', false)
             ->assertSee('text-amber-900 bg-amber-100 border-amber-200', false);
     }
+
+    public function test_edit_client_saves_costs_without_changing_paid_amount_and_shows_cash_based_net_profit(): void
+    {
+        $this->travelTo('2026-12-09 10:00:00');
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-EDIT-COST-001',
+            'name' => 'Klien Edit Biaya',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-EDIT-COST-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Edit Biaya',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Berjalan',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+        Payment::query()->create([
+            'payment_code' => 'PAY-EDIT-COST-001',
+            'job_id' => $job->id,
+            'client_id' => $client->id,
+            'payment_date' => '2026-12-10',
+            'amount' => 5000000,
+            'payment_stage' => 'DP pertama',
+            'method' => 'Transfer Bank',
+            'verification_status' => 'Terverifikasi',
+            'recorded_by' => $user->id,
+        ]);
+        $crew = CrewMember::query()->create([
+            'name' => 'Kru Edit Biaya',
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+        JobCrew::query()->create([
+            'job_id' => $job->id,
+            'crew_member_id' => $crew->id,
+            'position' => 'FG',
+            'fee' => 0,
+            'assigned_date' => '2026-12-10',
+            'payment_status' => 'Belum Dibayar',
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('clients.update', $job), [
+                'name' => 'Klien Edit Biaya',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '10000000',
+                'paid_amount' => '5000000',
+                'crew_cost' => '2000000',
+                'operational_cost' => '1000000',
+                'status' => 'Berjalan',
+                'preparation_status' => 'Belum Ploting Kru',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('job_crew', [
+            'job_id' => $job->id,
+            'crew_member_id' => $crew->id,
+            'fee' => 2000000,
+        ]);
+        $this->assertDatabaseHas('operational_expenses', [
+            'job_id' => $job->id,
+            'client_id' => $client->id,
+            'amount' => 1000000,
+        ]);
+
+        $this->get(route('clients.show', $job))
+            ->assertOk()
+            ->assertJsonPath('job.total_paid', 5000000)
+            ->assertJsonPath('job.crew_cost', 2000000)
+            ->assertJsonPath('job.operational_cost', 1000000)
+            ->assertJsonPath('job.net_profit', 2000000);
+    }
+
+    public function test_client_net_profit_is_zero_when_no_payment_has_been_received(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-UNPAID-001',
+            'name' => 'Klien Belum Bayar',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-UNPAID-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Belum Bayar',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Berjalan',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+        $crew = CrewMember::query()->create([
+            'name' => 'Kru Belum Bayar',
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+        JobCrew::query()->create([
+            'job_id' => $job->id,
+            'crew_member_id' => $crew->id,
+            'position' => 'FG',
+            'fee' => 2000000,
+            'assigned_date' => '2026-12-10',
+            'payment_status' => 'Belum Dibayar',
+        ]);
+        OperationalExpense::query()->create([
+            'expense_code' => 'EXP-UNPAID-001',
+            'job_id' => $job->id,
+            'client_id' => $client->id,
+            'expense_date' => '2026-12-10',
+            'name' => 'Biaya lain-lain pekerjaan',
+            'category' => 'Operasional Lainnya',
+            'amount' => 1000000,
+            'recorded_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('clients.show', $job))
+            ->assertOk()
+            ->assertJsonPath('job.total_paid', 0)
+            ->assertJsonPath('job.crew_cost', 2000000)
+            ->assertJsonPath('job.operational_cost', 1000000)
+            ->assertJsonPath('job.net_profit', 0);
+    }
 }

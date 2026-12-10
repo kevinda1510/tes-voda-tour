@@ -18,32 +18,51 @@
             </div>
         </div>
 
-        {{-- 5 KPI Cards --}}
+        {{-- Primary 5 KPI Cards --}}
         <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 mb-6">
             <div class="voda-card p-5">
-                <div class="flex items-center justify-between"><span class="text-xs font-medium text-[#64748B]">Total klien</span><span class="voda-kpi-pill"></span></div>
-                <div class="text-3xl font-bold text-[#12334F] mt-2">{{ $summary['total_clients'] }}</div>
-                <div class="text-xs text-[#64748B] mt-2">Periode {{ $periodLabel }}</div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-[#64748B]">Total Pekerjaan</span>
+                    <span class="voda-kpi-pill"></span>
+                </div>
+                <div class="text-3xl font-bold text-[#12334F] mt-2 tabular-nums">{{ $summary['total_jobs'] }}</div>
+                <div class="text-xs text-[#64748B] mt-2">{{ $summary['completed_jobs'] }} selesai · {{ $summary['active_jobs'] }} dalam proses</div>
             </div>
+
             <div class="voda-card p-5">
-                <div class="flex items-center justify-between"><span class="text-xs font-medium text-[#64748B]">Nilai transaksi</span><span class="voda-kpi-pill"></span></div>
-                <div class="text-2xl font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['total_revenue']) }}</div>
-                <div class="text-xs text-[#64748B] mt-2">{{ $summary['total_jobs'] }} pekerjaan terdaftar</div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-[#64748B]">Total Klien</span>
+                    <span class="voda-kpi-pill"></span>
+                </div>
+                <div class="text-3xl font-bold text-[#12334F] mt-2 tabular-nums">{{ $summary['total_clients'] }}</div>
+                <div class="text-xs text-[#64748B] mt-2">{{ $summary['total_clients'] }} klien aktif · {{ $periodLabel }}</div>
             </div>
+
             <div class="voda-card p-5">
-                <div class="flex items-center justify-between"><span class="text-xs font-medium text-[#64748B]">Pembayaran diterima</span><span class="voda-kpi-pill"></span></div>
-                <div class="text-2xl font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['total_paid']) }}</div>
-                <div class="text-xs text-[#64748B] mt-2">{{ \App\Support\Format::percent($summary['collection_rate']) }} dari total transaksi</div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-[#64748B]">Total Omzet</span>
+                    <span class="voda-kpi-pill"></span>
+                </div>
+                <div class="text-2xl sm:text-[26px] font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['total_revenue']) }}</div>
+                <div class="text-xs text-[#64748B] mt-2">{{ $periodLabel }} · Biaya: {{ \App\Support\Format::rupiah($summary['total_cost']) }}</div>
             </div>
+
             <div class="voda-card p-5">
-                <div class="flex items-center justify-between"><span class="text-xs font-medium text-[#64748B]">Sisa tagihan</span><span class="voda-kpi-pill"></span></div>
-                <div class="text-2xl font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['total_receivables']) }}</div>
-                <div class="text-xs text-[#64748B] mt-2">{{ $summary['unpaid_clients_count'] }} klien belum lunas</div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-[#64748B]">Total Laba Bersih</span>
+                    <span class="voda-kpi-pill"></span>
+                </div>
+                <div class="text-2xl sm:text-[26px] font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($clientNetProfit) }}</div>
+                <div class="text-xs text-[#64748B] mt-2">Margin laba {{ \App\Support\Format::percent($clientProfitMargin) }}</div>
             </div>
+
             <div class="voda-card p-5">
-                <div class="flex items-center justify-between"><span class="text-xs font-medium text-[#64748B]">Laba keseluruhan</span><span class="voda-kpi-pill"></span></div>
-                <div class="text-2xl font-bold text-emerald-700 mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['net_profit']) }}</div>
-                <div class="text-xs text-[#64748B] mt-2">Periode {{ $periodLabel }}</div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-medium text-[#64748B]">Sisa Tagihan</span>
+                    <span class="voda-kpi-pill"></span>
+                </div>
+                <div class="text-2xl sm:text-[26px] font-bold text-[#12334F] mt-2 tabular-nums">{{ \App\Support\Format::rupiah($summary['total_receivables']) }}</div>
+                <div class="text-xs text-[#64748B] mt-2">{{ $summary['unpaid_clients_count'] }} klien belum lunas · {{ $periodLabel }}</div>
             </div>
         </div>
 

@@ -509,6 +509,19 @@ class ClientControllerTest extends TestCase
         $this->actingAs($user)
             ->get(route('clients.index', ['period' => '2026-12']))
             ->assertOk()
+            ->assertSee('xl:grid-cols-5', false)
+            ->assertSeeInOrder([
+                'Total Pekerjaan',
+                '1',
+                'Total Klien',
+                '1',
+                'Total Omzet',
+                'Rp10.000.000',
+                'Total Laba Bersih',
+                'Rp0',
+                'Sisa Tagihan',
+                'Rp10.000.000',
+            ])
             ->assertSeeInOrder([
                 'VT-UNPAID-001',
                 'Rp10.000.000',

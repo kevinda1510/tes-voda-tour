@@ -138,6 +138,70 @@ class ClientControllerTest extends TestCase
             ->assertSee('Biaya lain-lain');
     }
 
+    public function test_client_jobs_can_be_filtered_by_exact_date_and_cancelled_status(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $cancelledClient = Client::query()->create([
+            'client_code' => 'CL-FILTER-CANCELLED',
+            'name' => 'Klien Filter Dibatalkan',
+        ]);
+        $cancelledJob = Job::query()->create([
+            'job_code' => 'VT-FILTER-CANCELLED',
+            'client_id' => $cancelledClient->id,
+            'title' => 'Pekerjaan Dibatalkan',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-11-15',
+            'transaction_amount' => 10000000,
+            'status' => 'Dibatalkan',
+        ]);
+        $activeClient = Client::query()->create([
+            'client_code' => 'CL-FILTER-ACTIVE',
+            'name' => 'Klien Filter Aktif',
+        ]);
+        Job::query()->create([
+            'job_code' => 'VT-FILTER-ACTIVE',
+            'client_id' => $activeClient->id,
+            'title' => 'Pekerjaan Aktif',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-11-15',
+            'transaction_amount' => 10000000,
+            'status' => 'Terjadwal',
+        ]);
+        $otherDateClient = Client::query()->create([
+            'client_code' => 'CL-FILTER-OTHER-DATE',
+            'name' => 'Klien Filter Tanggal Lain',
+        ]);
+        Job::query()->create([
+            'job_code' => 'VT-FILTER-OTHER-DATE',
+            'client_id' => $otherDateClient->id,
+            'title' => 'Pekerjaan Tanggal Lain',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-11-16',
+            'transaction_amount' => 10000000,
+            'status' => 'Dibatalkan',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('clients.index', [
+                'period' => '2026-12',
+                'job_date' => '2026-11-15',
+                'status' => 'Dibatalkan',
+            ]))
+            ->assertOk()
+            ->assertSee($cancelledJob->job_code)
+            ->assertDontSee('VT-FILTER-ACTIVE')
+            ->assertDontSee('VT-FILTER-OTHER-DATE')
+            ->assertSee('name="job_date" value="2026-11-15"', false)
+            ->assertSee('value="Dibatalkan" selected', false);
+    }
+
     public function test_non_owner_with_finance_permission_keeps_cost_navigation_menus(): void
     {
         $role = Role::query()->create([
@@ -188,7 +252,13 @@ class ClientControllerTest extends TestCase
         $this->get(route('clients.index', ['period' => '2026-12']))
             ->assertOk()
             ->assertSee('081234567890')
-            ->assertSee('https://wa.me/6281234567890', false);
+            ->assertSee('https://wa.me/6281234567890', false)
+            ->assertSee(':href="detailData.client?.whatsapp_url"', false)
+            ->assertSee('Hubungi klien melalui WhatsApp');
+
+        $this->get(route('clients.show', $job))
+            ->assertOk()
+            ->assertJsonPath('client.whatsapp_url', 'https://wa.me/6281234567890');
     }
 
     public function test_initial_paid_amount_is_saved_and_updates_remaining_balance(): void
@@ -733,9 +803,22 @@ class ClientControllerTest extends TestCase
             'default_position' => 'FG',
             'is_active' => true,
         ]);
-        JobCrew::query()->create([
+        $assignment = JobCrew::query()->create([
             'job_id' => $job->id,
             'crew_member_id' => $crew->id,
+            'position' => 'FG',
+            'fee' => 0,
+            'assigned_date' => '2026-12-10',
+            'payment_status' => 'Belum Dibayar',
+        ]);
+        $secondCrew = CrewMember::query()->create([
+            'name' => 'Kru Edit Biaya Kedua',
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+        JobCrew::query()->create([
+            'job_id' => $job->id,
+            'crew_member_id' => $secondCrew->id,
             'position' => 'FG',
             'fee' => 0,
             'assigned_date' => '2026-12-10',
@@ -759,7 +842,12 @@ class ClientControllerTest extends TestCase
         $this->assertDatabaseHas('job_crew', [
             'job_id' => $job->id,
             'crew_member_id' => $crew->id,
-            'fee' => 0,
+            'fee' => 1000000,
+        ]);
+        $this->assertDatabaseHas('job_crew', [
+            'job_id' => $job->id,
+            'crew_member_id' => $secondCrew->id,
+            'fee' => 1000000,
         ]);
         $this->assertDatabaseHas('operational_expenses', [
             'job_id' => $job->id,
@@ -770,24 +858,97 @@ class ClientControllerTest extends TestCase
         $this->get(route('clients.show', $job))
             ->assertOk()
             ->assertJsonPath('job.total_paid', 5000000)
-            ->assertJsonPath('job.crew_cost', 0)
+            ->assertJsonPath('job.crew_cost', 2000000)
             ->assertJsonPath('job.operational_cost', 1000000)
-            ->assertJsonPath('job.net_profit', 4000000);
+            ->assertJsonPath('job.net_profit', 2000000);
 
         $this->get(route('clients.index', ['period' => '2026-12']))
             ->assertOk()
-            ->assertSeeInOrder(['Total Laba Bersih', 'Rp4.000.000']);
+            ->assertSeeInOrder(['Total Laba Bersih', 'Rp2.000.000']);
 
         $this->get(route('dashboard', ['period' => '2026-12']))
             ->assertOk()
-            ->assertSeeInOrder(['Total Laba Bersih', 'Rp4.000.000']);
+            ->assertSeeInOrder(['Total Laba Bersih', 'Rp2.000.000']);
 
         $this->get(route('finance.index', ['period' => '2026-12']))
             ->assertOk()
-            ->assertSeeInOrder(['Total Laba', 'Rp4.000.000']);
+            ->assertSeeInOrder(['Total Laba', 'Rp2.000.000']);
 
         $monthlyTrend = app(FinanceService::class)->getMonthlyTrend('2026-12', 6);
-        $this->assertSame(4000000, $monthlyTrend[5]['profit']);
+        $this->assertSame(2000000, $monthlyTrend[5]['profit']);
+
+        $this->actingAs($user)
+            ->post(route('crew-costs.pay', $assignment), [
+                'amount' => '500000',
+                'paid_date' => '2026-12-10',
+                'method' => 'Transfer Bank',
+            ])
+            ->assertRedirect();
+
+        $this->from(route('clients.index'))
+            ->put(route('clients.update', $job), [
+                'name' => 'Klien Edit Biaya',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '10000000',
+                'paid_amount' => '5000000',
+                'crew_cost' => '400000',
+                'operational_cost' => '1000000',
+                'status' => 'Berjalan',
+                'preparation_status' => 'Belum Ploting Kru',
+            ])
+            ->assertRedirect(route('clients.index'))
+            ->assertSessionHasErrors('crew_cost');
+
+        $this->assertDatabaseHas('job_crew', [
+            'id' => $assignment->id,
+            'fee' => 1000000,
+        ]);
+    }
+
+    public function test_user_without_finance_permission_cannot_change_crew_cost_when_editing_client(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'manager',
+            'name' => 'Manager',
+            'permissions' => ['clients.manage' => true],
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-EDIT-COST-FORBIDDEN',
+            'name' => 'Klien Biaya Terbatas',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-EDIT-COST-FORBIDDEN',
+            'client_id' => $client->id,
+            'title' => 'Klien Biaya Terbatas',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 10000000,
+            'status' => 'Nunggu DP',
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('clients.update', $job), [
+                'name' => 'Klien Biaya Terbatas',
+                'job_type' => 'Dokumentasi Gathering',
+                'job_date' => '2026-12-10',
+                'transaction_amount' => '10000000',
+                'crew_cost' => '500000',
+                'status' => 'Nunggu DP',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('jobs', [
+            'id' => $job->id,
+            'transaction_amount' => 10000000,
+        ]);
+        $this->assertDatabaseMissing('job_crew', [
+            'job_id' => $job->id,
+        ]);
     }
 
     public function test_client_net_profit_is_zero_when_no_payment_has_been_received(): void

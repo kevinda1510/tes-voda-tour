@@ -11,7 +11,7 @@
                 <p class="text-sm text-[#64748B] mt-1">Satu sumber informasi untuk seluruh klien dan transaksi.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                @if($search !== '' || $status !== '')
+                @if($search !== '' || $status !== '' || $jobDate !== '')
                     <a href="{{ route('clients.index', ['period' => $period]) }}"
                        class="px-3.5 py-2.5 rounded-lg bg-orange-50 text-[#D04A0A] border border-orange-200 text-xs font-semibold">× Reset filter</a>
                 @endif
@@ -94,12 +94,12 @@
                 <input type="hidden" name="tab" value="{{ $tab }}">
                 <input type="text" name="search" value="{{ $search }}" placeholder="Cari nama klien atau pekerjaan..."
                        class="flex-1 min-w-[200px] rounded-lg border border-[#E5E9ED] px-3.5 py-2 text-xs focus:outline-none focus:border-[#28596B]">
+                <input type="date" name="job_date" value="{{ $jobDate }}"
+                       class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs" aria-label="Cari tanggal pekerjaan">
                 <select name="status" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs">
                     <option value="">Status pekerjaan</option>
                     @foreach(\App\Models\Job::STATUSES as $st)
-                        @if($st !== 'Dibatalkan')
-                            <option value="{{ $st }}" @selected($status === $st)>{{ $st }}</option>
-                        @endif
+                        <option value="{{ $st }}" @selected($status === $st)>{{ $st }}</option>
                     @endforeach
                 </select>
                 <select name="period" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs">
@@ -382,6 +382,16 @@
 
                     <div class="flex flex-wrap gap-3 pt-4 border-t border-[#E5E9ED]">
                         <button type="button" @click="openEditFromDetail()" class="px-5 py-2.5 rounded-lg bg-[#D04A0A] hover:bg-[#B93E08] text-white text-xs font-semibold cursor-pointer">Edit klien</button>
+                        <template x-if="detailData.client?.whatsapp_url">
+                            <a :href="detailData.client?.whatsapp_url" target="_blank" rel="noopener noreferrer"
+                               aria-label="Hubungi klien melalui WhatsApp" title="Hubungi klien melalui WhatsApp"
+                               class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#25D366] text-white transition hover:bg-[#1DA851]">
+                                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="h-5 w-5">
+                                    <path d="M20.52 3.48A11.82 11.82 0 0 0 12.05 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.9 11.9 0 0 0 5.69 1.45h.01c6.55 0 11.89-5.34 11.89-11.9a11.82 11.82 0 0 0-3.43-8.42ZM12.06 21.8h-.01a9.9 9.9 0 0 1-5.03-1.37l-.36-.21-3.74.98 1-3.65-.24-.37a9.87 9.87 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.89-9.89a9.83 9.83 0 0 1 6.99 2.9 9.83 9.83 0 0 1 2.89 6.99c0 5.45-4.44 9.89-9.88 9.89Zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.25-.46-2.39-1.47-.88-.79-1.48-1.76-1.65-2.06-.18-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.06 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.5 1.69.64.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35Z"/>
+                                </svg>
+                                <span class="sr-only">WhatsApp</span>
+                            </a>
+                        </template>
                         @if(auth()->user()->isAdmin())
                             <form method="POST" :action="`/klien/${detailData.job?.id}`" onsubmit="return confirm('Hapus pekerjaan klien ini?')">
                                 @csrf
@@ -465,10 +475,13 @@
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Total honor kru</label>
-                        <p class="rounded-lg border border-[#E5E9ED] bg-[#F8FAFC] px-3 py-2 text-sm text-[#172B3A]" x-text="formatRp(editForm.crew_cost)"></p>
-                        @unless(auth()->user()->isAdmin())
+                        @if(auth()->user()->hasPermission('finance.manage'))
+                            <input type="text" name="crew_cost" x-model="editForm.crew_cost" class="w-full rounded-lg border border-[#E5E9ED] px-3 py-2 text-sm">
+                            <p class="mt-1 text-[11px] text-[#64748B]">Total honor dibagi ke penugasan kru. Honor yang sudah dibayar tidak akan dikurangi.</p>
+                        @else
+                            <p class="rounded-lg border border-[#E5E9ED] bg-[#F8FAFC] px-3 py-2 text-sm text-[#172B3A]" x-text="formatRp(editForm.crew_cost)"></p>
                             <p class="mt-1 text-[11px] text-[#64748B]">Ubah honor tiap penugasan melalui <a href="{{ route('crew-costs.index') }}" class="font-semibold text-[#D04A0A] underline">Biaya Kru</a>.</p>
-                        @endunless
+                        @endif
                     </div>
                     <div>
                         <label class="block text-xs font-medium text-[#64748B] mb-1">Biaya lain-lain (Rp)</label>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Client;
 use App\Models\CrewMember;
 use App\Models\Job;
+use App\Models\JobCrew;
 use App\Models\JobStatusHistory;
 use App\Models\OperationalExpense;
 use App\Models\Payment;
@@ -42,6 +43,10 @@ class ClientController extends Controller
         $period = (string) $request->query('period', now()->format('Y-m'));
         $status = (string) $request->query('status', '');
         $search = trim((string) $request->query('search', ''));
+        $validated = $request->validate([
+            'job_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $jobDate = (string) ($validated['job_date'] ?? '');
         $bounds = Format::resolvePeriod($period);
 
         $summary = $this->financeService->summarizePeriod($period);
@@ -52,9 +57,10 @@ class ClientController extends Controller
 
         $jobsQuery = Job::query()
             ->with(['payments', 'crewAssignments.crewMember', 'operationalExpenses'])
-            ->when($bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
+            ->when($jobDate === '' && $bounds['start'] && $bounds['end'], static function (Builder $q) use ($bounds): void {
                 $q->whereBetween('job_date', [$bounds['start']->toDateString(), $bounds['end']->toDateString()]);
             })
+            ->when($jobDate !== '', static fn (Builder $q) => $q->whereDate('job_date', $jobDate))
             ->when($tab === 'active', static fn (Builder $q) => $q->whereNotIn('status', ['Selesai', 'Dibatalkan']))
             ->when($tab === 'completed', static fn (Builder $q) => $q->where('status', 'Selesai'))
             ->when($status !== '', static fn (Builder $q) => $q->where('status', $status))
@@ -85,6 +91,7 @@ class ClientController extends Controller
             'periodLabel' => $bounds['label'],
             'status' => $status,
             'search' => $search,
+            'jobDate' => $jobDate,
         ]);
     }
 
@@ -320,6 +327,10 @@ class ClientController extends Controller
             abort(403);
         }
 
+        if ($request->has('crew_cost') && ! $request->user()->hasPermission('finance.manage')) {
+            abort(403);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'whatsapp' => ['nullable', 'string', 'max:40'],
@@ -328,6 +339,7 @@ class ClientController extends Controller
             'job_date' => ['required', 'date'],
             'transaction_amount' => ['required', 'string'],
             'paid_amount' => ['nullable', 'string'],
+            'crew_cost' => ['nullable', 'string'],
             'operational_cost' => ['nullable', 'string'],
             'city' => ['nullable', 'string', 'max:100'],
             'location' => ['nullable', 'string', 'max:255'],
@@ -348,6 +360,9 @@ class ClientController extends Controller
             $operationalCost = array_key_exists('operational_cost', $validated)
                 ? Format::parseCurrency($validated['operational_cost'])
                 : $job->totalOperationalCost();
+            $crewCost = array_key_exists('crew_cost', $validated)
+                ? Format::parseCurrency($validated['crew_cost'] ?? 0)
+                : null;
 
             if ($paidAmount > $transactionAmount) {
                 throw ValidationException::withMessages([
@@ -378,6 +393,46 @@ class ClientController extends Controller
                 'cancellation_reason' => $newStatus === 'Dibatalkan' ? $validated['cancellation_reason'] : null,
                 'notes' => $validated['notes'] ?? null,
             ]);
+
+            if ($crewCost !== null) {
+                $crewAssignments = $job->crewAssignments()
+                    ->with('crewPayments')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($crewAssignments->isEmpty() && $crewCost > 0) {
+                    throw ValidationException::withMessages([
+                        'crew_cost' => 'Tambahkan penugasan kru sebelum mengisi biaya kru.',
+                    ]);
+                }
+
+                if ($crewAssignments->isNotEmpty()) {
+                    $paidAmounts = $crewAssignments->map(
+                        static fn (JobCrew $assignment): int => $assignment->paidAmount()
+                    );
+                    $paidTotal = (int) $paidAmounts->sum();
+
+                    if ($crewCost < $paidTotal) {
+                        throw ValidationException::withMessages([
+                            'crew_cost' => 'Total biaya kru tidak boleh lebih kecil dari honor yang sudah dibayar.',
+                        ]);
+                    }
+
+                    $remainingFee = $crewCost - $paidTotal;
+                    $baseFee = intdiv($remainingFee, $crewAssignments->count());
+                    $remainder = $remainingFee % $crewAssignments->count();
+                    $lastAssignmentIndex = $crewAssignments->count() - 1;
+
+                    foreach ($crewAssignments as $index => $assignment) {
+                        $newFee = $paidAmounts[$index] + $baseFee + ($index === $lastAssignmentIndex ? $remainder : 0);
+
+                        if ($newFee !== (int) $assignment->fee) {
+                            $this->crewAssignmentService->updateFee($assignment, $newFee);
+                        }
+                    }
+                }
+            }
 
             if ($oldStatus !== $newStatus) {
                 JobStatusHistory::query()->create([

@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\OperationalExpenseController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ProspectController;
 use App\Http\Controllers\ReportCenterController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SettingsController;
@@ -48,6 +49,15 @@ Route::middleware(['auth', 'active.user'])->group(function (): void {
 
     Route::get('/jadwal-pekerjaan', [ScheduleController::class, 'index'])->name('schedules.index');
     Route::get('/jadwal-pekerjaan/{job}', [ScheduleController::class, 'show'])->name('schedules.show');
+
+    Route::middleware('role:admin,staff')->group(function (): void {
+        Route::get('/prospek', [ProspectController::class, 'index'])->name('prospects.index');
+        Route::get('/prospek/create', [ProspectController::class, 'create'])->name('prospects.create');
+        Route::post('/prospek', [ProspectController::class, 'store'])->name('prospects.store');
+        Route::get('/prospek/{prospect}/edit', [ProspectController::class, 'edit'])->name('prospects.edit');
+        Route::put('/prospek/{prospect}', [ProspectController::class, 'update'])->name('prospects.update');
+        Route::delete('/prospek/{prospect}', [ProspectController::class, 'destroy'])->name('prospects.destroy');
+    });
 
     // Client Management
     Route::middleware('role:admin,manager,clients.manage')->group(function (): void {

@@ -1,6 +1,7 @@
 @php
     $user = auth()->user();
     $canClient = $user && ($user->isAdmin() || $user->isManager() || $user->hasPermission('clients.manage'));
+    $canProspects = $user && ($user->isAdmin() || $user->isStaff());
     $canFinance = $user && ($user->isAdmin() || $user->hasPermission('finance.view'));
     $canViewCostMenus = $user && ! $user->isAdmin();
     $canTeam = $user && ($user->isAdmin() || $user->isManager());
@@ -72,19 +73,31 @@
     </a>
 </div>
 
-@if($canClient)
+@if($canClient || $canProspects)
 <div class="space-y-0.5">
     @unless($mobile)
         <div x-show="!sidebarCollapsed" class="px-3 mb-1.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Pengelolaan Klien</div>
     @endunless
-    <a href="{{ route('clients.index') }}" class="{{ $linkClass('clients.*') }}" title="Database Klien">
-        @unless($mobile)
-            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            <span x-show="!sidebarCollapsed" class="truncate">Database Klien</span>
-        @else
-            Database Klien
-        @endunless
-    </a>
+    @if($canClient)
+        <a href="{{ route('clients.index') }}" class="{{ $linkClass('clients.*') }}" title="Database Klien">
+            @unless($mobile)
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <span x-show="!sidebarCollapsed" class="truncate">Database Klien</span>
+            @else
+                Database Klien
+            @endunless
+        </a>
+    @endif
+    @if($canProspects)
+        <a href="{{ route('prospects.index') }}" class="{{ $linkClass('prospects.*') }}" title="Database Prospek & Klien">
+            @unless($mobile)
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m16 0v-2a4 4 0 00-3-3.87M10 11a4 4 0 110-8 4 4 0 010 8zm10-4a4 4 0 01-3 3.87"/></svg>
+                <span x-show="!sidebarCollapsed" class="truncate">Database Prospek & Klien</span>
+            @else
+                Database Prospek & Klien
+            @endunless
+        </a>
+    @endif
 </div>
 @endif
 

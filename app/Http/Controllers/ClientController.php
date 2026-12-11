@@ -44,8 +44,10 @@ class ClientController extends Controller
         $status = (string) $request->query('status', '');
         $search = trim((string) $request->query('search', ''));
         $validated = $request->validate([
+            'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])],
             'job_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
+        $perPage = (int) ($validated['per_page'] ?? 20);
         $jobDate = (string) ($validated['job_date'] ?? '');
         $bounds = Format::resolvePeriod($period);
 
@@ -75,7 +77,7 @@ class ClientController extends Controller
             })
             ->orderBy('job_code');
 
-        $jobs = $jobsQuery->get();
+        $jobs = $jobsQuery->paginate($perPage)->withQueryString();
         $clients = Client::query()->orderBy('name')->get();
         $crewMembers = CrewMember::query()->where('is_active', true)->orderBy('name')->get();
 
@@ -92,6 +94,7 @@ class ClientController extends Controller
             'status' => $status,
             'search' => $search,
             'jobDate' => $jobDate,
+            'perPage' => $perPage,
         ]);
     }
 

@@ -108,6 +108,14 @@
                     <option value="2026-10" @selected($period === '2026-10')>Oktober 2026</option>
                     <option value="all" @selected($period === 'all')>Semua Periode</option>
                 </select>
+                <label class="inline-flex items-center gap-2 text-xs text-[#64748B]">
+                    <span>Baris per halaman</span>
+                    <select name="per_page" onchange="this.form.submit()" class="rounded-lg border border-[#E5E9ED] px-3 py-2 text-xs text-[#172B3A]">
+                        @foreach([20, 50, 100] as $pageSize)
+                            <option value="{{ $pageSize }}" @selected($perPage === $pageSize)>{{ $pageSize }}</option>
+                        @endforeach
+                    </select>
+                </label>
                 <button type="submit" class="px-3.5 py-2 rounded-lg bg-[#12334F] text-white text-xs font-semibold cursor-pointer">Cari</button>
 
                 <button type="button" @click="importOpen = true"
@@ -162,7 +170,7 @@
                             @endphp
                             <tr @click="openDetail({{ $job->id }})"
                                 class="{{ $job->status === 'Dibatalkan' ? 'bg-rose-50 border-l-4 border-l-rose-600 text-rose-800' : 'hover:bg-[#F4F6F7]' }} cursor-pointer transition">
-                                <td class="py-3.5 pr-3 text-[#64748B]">{{ str_pad((string)($idx + 1), 2, '0', STR_PAD_LEFT) }}</td>
+                                <td class="py-3.5 pr-3 text-[#64748B]">{{ str_pad((string)($jobs->firstItem() + $idx), 2, '0', STR_PAD_LEFT) }}</td>
                                 <td class="py-3.5 px-3">
                                     <div class="font-semibold text-[#172B3A]">{{ $job->client?->name }}</div>
                                     <div class="text-[11px] text-[#64748B]">{{ $job->job_code }}</div>
@@ -257,9 +265,14 @@
             </div>
 
             <div class="mt-4 pt-3 border-t border-[#E5E9ED] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
-                <span>Menampilkan {{ $jobs->count() }} pekerjaan klien</span>
+                <span>Menampilkan {{ $jobs->firstItem() ?? 0 }}–{{ $jobs->lastItem() ?? 0 }} dari {{ $jobs->total() }} pekerjaan klien</span>
                 <span>19 kolom · Geser untuk informasi lengkap · Klik baris untuk detail</span>
             </div>
+            @if($jobs->hasPages())
+                <div class="mt-4">
+                    {{ $jobs->links('pagination::simple-tailwind') }}
+                </div>
+            @endif
         </div>
 
         {{-- Modal: Tambah Klien & Pekerjaan (matches Figma pages 77-78) --}}

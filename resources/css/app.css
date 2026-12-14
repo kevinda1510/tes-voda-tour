@@ -23,6 +23,15 @@
         color: #172B3A;
         -webkit-font-smoothing: antialiased;
     }
+
+    table {
+        border-collapse: collapse;
+    }
+
+    th,
+    td {
+        border: 1px solid #D5DDE4;
+    }
 }
 
 .voda-card {

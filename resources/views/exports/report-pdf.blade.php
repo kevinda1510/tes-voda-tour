@@ -17,8 +17,8 @@
         .summary-label { font-size: 9px; color: #64748B; text-transform: uppercase; }
         .summary-value { font-size: 12px; font-weight: bold; color: #12334F; margin-top: 2px; }
         table.data { width: 100%; border-collapse: collapse; margin-top: 6px; }
-        table.data th { background: #12334F; color: #FFFFFF; text-align: left; padding: 7px 6px; font-size: 9.5px; font-weight: bold; }
-        table.data td { border-bottom: 1px solid #E5E9ED; padding: 6px; font-size: 9.5px; color: #172B3A; vertical-align: top; }
+        table.data th { border: 1px solid #D5DDE4; background: #12334F; color: #FFFFFF; text-align: left; padding: 7px 6px; font-size: 9.5px; font-weight: bold; }
+        table.data td { border: 1px solid #D5DDE4; padding: 6px; font-size: 9.5px; color: #172B3A; vertical-align: top; }
         table.data tr:nth-child(even) td { background: #F9FAFB; }
         .text-right { text-align: right; }
         .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid #E5E9ED; font-size: 9px; color: #64748B; display: table; width: 100%; }

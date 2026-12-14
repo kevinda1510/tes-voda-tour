@@ -1044,4 +1044,87 @@ class ClientControllerTest extends TestCase
         $monthlyTrend = app(FinanceService::class)->getMonthlyTrend('2026-12', 6);
         $this->assertSame(0, $monthlyTrend[5]['profit']);
     }
+
+    public function test_client_loss_is_included_in_revenue_and_overall_net_profit_when_costs_exceed_transaction_amount(): void
+    {
+        $role = Role::query()->create([
+            'slug' => 'admin',
+            'name' => 'Administrator',
+        ]);
+        $user = User::factory()->create([
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        $client = Client::query()->create([
+            'client_code' => 'CL-LOSS-001',
+            'name' => 'Klien Rugi',
+        ]);
+        $job = Job::query()->create([
+            'job_code' => 'VT-LOSS-001',
+            'client_id' => $client->id,
+            'title' => 'Klien Rugi',
+            'job_type' => 'Dokumentasi Gathering',
+            'job_date' => '2026-12-10',
+            'transaction_amount' => 2500000,
+            'status' => 'Berjalan',
+            'preparation_status' => 'Belum Ploting Kru',
+        ]);
+        $crew = CrewMember::query()->create([
+            'name' => 'Kru Klien Rugi',
+            'default_position' => 'FG',
+            'is_active' => true,
+        ]);
+        JobCrew::query()->create([
+            'job_id' => $job->id,
+            'crew_member_id' => $crew->id,
+            'position' => 'FG',
+            'fee' => 2000000,
+            'assigned_date' => '2026-12-10',
+            'payment_status' => 'Belum Dibayar',
+        ]);
+        OperationalExpense::query()->create([
+            'expense_code' => 'EXP-LOSS-001',
+            'job_id' => $job->id,
+            'client_id' => $client->id,
+            'expense_date' => '2026-12-10',
+            'name' => 'Biaya lain-lain pekerjaan',
+            'category' => 'Operasional Lainnya',
+            'amount' => 1000000,
+            'recorded_by' => $user->id,
+        ]);
+
+        $summary = app(FinanceService::class)->summarizePeriod('2026-12');
+        $this->assertSame(2500000, $summary['total_revenue']);
+        $this->assertSame(3000000, $summary['total_cost']);
+        $this->assertSame(-500000, $summary['net_profit']);
+        $this->assertSame(-500000, app(FinanceService::class)->receivedNetProfitForPeriod('2026-12'));
+
+        $this->actingAs($user)
+            ->get(route('clients.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Total Omzet',
+                'Rp2.500.000',
+                'Total Laba Bersih',
+                '-Rp500.000',
+                'VT-LOSS-001',
+                '-Rp500.000',
+            ])
+            ->assertSee('text-rose-700', false);
+
+        $this->get(route('clients.show', $job))
+            ->assertOk()
+            ->assertJsonPath('job.net_profit', -500000);
+
+        $this->get(route('dashboard', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['Total Laba Bersih', '-Rp500.000']);
+
+        $this->get(route('finance.index', ['period' => '2026-12']))
+            ->assertOk()
+            ->assertSeeInOrder(['Total Laba', '-Rp500.000']);
+
+        $monthlyTrend = app(FinanceService::class)->getMonthlyTrend('2026-12', 6);
+        $this->assertSame(-500000, $monthlyTrend[5]['profit']);
+    }
 }

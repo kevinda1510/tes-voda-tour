@@ -195,6 +195,11 @@ class Job extends Model
 
     public function receivedNetProfit(): int
     {
+        $netProfit = $this->netProfit();
+        if ($netProfit < 0) {
+            return $netProfit;
+        }
+
         $totalPaid = $this->totalPaid();
 
         return $totalPaid > 0 ? $totalPaid - $this->totalCost() : 0;
